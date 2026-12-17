@@ -239,7 +239,7 @@ def expand_abbreviations(text, cfg):
 # ---------------------------------------------------------------- slang + smart grammar (beta)
 # BEGIN-BETA
 SLANG = {"js": "just", "ima": "I'm going to", "sum": "something", "em": "them", "smt": "something",
-         "yh": "yeah", "ye": "yeah", "gng": "gang"}
+         "yh": "yeah", "ye": "yeah", "gng": "gang", "d2": "D2", "whatevs": "whatever", "lwk": "low-key"}
 SLANG_RE = re.compile(r"(?<![\w'’./@#-])(" + "|".join(SLANG) + r")(?![\w'’/-]|\.\w)", re.I)
 SLANG_KEEP_CAPS = {"js", "sum", "em", "ye"}
 SUM_PREV = {"the", "a", "an", "this", "that", "their", "its", "his", "her", "my", "our", "your", "large", "small",

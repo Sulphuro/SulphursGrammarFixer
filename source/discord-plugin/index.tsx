@@ -185,7 +185,7 @@ const settings = definePluginSettings({
     },
     slang: {
         type: OptionType.BOOLEAN,
-        description: "Expand slang (js -> just, ima -> I'm going to, yh -> yeah, smt -> something)",
+        description: "Expand slang (js -> just, ima -> I'm going to, yh -> yeah, lwk -> low-key, d2 -> D2)",
         default: true
     },
     commas: {
@@ -379,7 +379,7 @@ function expandAbbreviations(text: string): string {
 
 const SLANG: Record<string, string> = {
     js: "just", ima: "I'm going to", sum: "something", em: "them", smt: "something",
-    yh: "yeah", ye: "yeah", gng: "gang"
+    yh: "yeah", ye: "yeah", gng: "gang", d2: "D2", whatevs: "whatever", lwk: "low-key"
 };
 const SLANG_RE = new RegExp(`(?<![\\w'’./@#-])(${Object.keys(SLANG).join("|")})(?![\\w'’/-]|\\.\\w)`, "gi");
 const SLANG_KEEP_CAPS = new Set(["js", "sum", "em", "ye"]);
@@ -1302,7 +1302,7 @@ const GRAMMAR_ROWS: [string, string, string][] = [
     ["fixRepeats", "Repeated words", "\"the the\" becomes \"the\"."],
     ["fixSpacing", "Spacing", "Removes double spaces and fixes \"hello,world\"."],
     ["properNouns", "Days, months, languages", "monday becomes Monday, english becomes English."],
-    ["slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become something, em becomes them, gng becomes gang."],
+    ["slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2."],
     ["commas", "Smart grammar (beta)", "Rewrites run-on sentences: adds commas (\"Updated it now I got it\" becomes \"Updated it now, I've got it\") and fixes mistakes like should of, your welcome and better then. Can be wrong sometimes, so it starts off."]
 ];
 
