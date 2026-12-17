@@ -158,6 +158,8 @@ def _word_regex(keys):
 
 
 CONTRACTION_RE = _word_regex(CONTRACTIONS)
+# "its" -> "it's" only when the next word shows it means "it is" / "it has" (its a, its not, its been...)
+ITS_RE = re.compile(r"(?<![\w'’])(its)(?=\s+(?:a|an|the|not|so|very|too|really|pretty|quite|just|still|also|only|always|never|now|been|got|going|gonna|getting|being|coming|doing|like|okay|ok|fine|good|bad|great|true|false|time|late|early|over|done|here|there|what|how|why|who|because|my|your|our|their|his|her|all|nice|cool|crazy|weird|hard|easy|fun|funny|worth|ridiculous|insane|me|you|us|him|them)(?![\w'’]))", re.I)
 TYPO_RE = _word_regex(TYPOS)
 
 
@@ -234,6 +236,7 @@ def fix_words(text, c):
         text = TYPO_RE.sub(lambda m: match_case(m.group(0), TYPOS[m.group(0).lower()]), text)
     if c["contractions"]:
         text = CONTRACTION_RE.sub(lambda m: match_case(m.group(0), CONTRACTIONS[m.group(0).lower()]), text)
+        text = ITS_RE.sub(lambda m: match_case(m.group(0), "it's"), text)
     if c["fix_i"]:
         text = re.sub(r"(?<![\w.'’-])i(?![\w-]|\.\w)", "I", text)
     if c["fix_repeats"]:

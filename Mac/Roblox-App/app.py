@@ -624,7 +624,7 @@ class App(ctk.CTk):
             ("add_punctuation", "Add a full stop", "Ends a message with . when you left it off. Your own ? and ! are kept."),
             ("guess_questions", "Detect questions", "\"what is that\" or \"do you know\" end with ? instead of ."),
             ("all_caps_exclaim", "Shouting gets !", "A sentence in ALL CAPS ends with ! instead of ."),
-            ("contractions", "Contractions", "dont becomes don't, im becomes I'm, youre becomes you're."),
+            ("contractions", "Contractions", "dont becomes don't, im becomes I'm, its a becomes it's a."),
             ("fix_i", "Capital I", "A lone i becomes I (also in i'll, i've)."),
             ("typos", "Common typos", "teh, recieve, definately and friends. Checked locally, nothing is sent anywhere."),
             ("fix_articles", "a / an", "\"a apple\" becomes \"an apple\"."),

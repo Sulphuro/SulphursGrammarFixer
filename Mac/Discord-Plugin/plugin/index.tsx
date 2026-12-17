@@ -136,7 +136,7 @@ const settings = definePluginSettings({
     },
     contractions: {
         type: OptionType.BOOLEAN,
-        description: "Turn dont into don't, im into I'm, etc.",
+        description: "Turn dont into don't, im into I'm, its a into it's a, etc.",
         default: true
     },
     fixI: {
@@ -277,6 +277,8 @@ function buildWordRegex(keys: string[]) {
 }
 
 const CONTRACTION_RE = buildWordRegex(Object.keys(CONTRACTIONS));
+// "its" -> "it's" only when the next word shows it means "it is" / "it has" (its a, its not, its been...)
+const ITS_RE = /(?<![\w'’])(its)(?=\s+(?:a|an|the|not|so|very|too|really|pretty|quite|just|still|also|only|always|never|now|been|got|going|gonna|getting|being|coming|doing|like|okay|ok|fine|good|bad|great|true|false|time|late|early|over|done|here|there|what|how|why|who|because|my|your|our|their|his|her|all|nice|cool|crazy|weird|hard|easy|fun|funny|worth|ridiculous|insane|me|you|us|him|them)(?![\w'’]))/gi;
 const TYPO_RE = buildWordRegex(Object.keys(TYPOS));
 
 function parsePairs(src: string): Map<string, string> {
@@ -363,6 +365,7 @@ function fixWords(text: string): string {
     }
     if (s.contractions) {
         text = text.replace(CONTRACTION_RE, m => matchCase(m, CONTRACTIONS[m.toLowerCase()]));
+        text = text.replace(ITS_RE, m => matchCase(m, "it's"));
     }
     if (s.fixI) {
         text = text.replace(/(?<![\w.'’-])i(?![\w-]|\.\w)/g, "I");
@@ -999,7 +1002,7 @@ const GRAMMAR_ROWS: [string, string, string][] = [
     ["addPeriod", "Add a full stop", "Ends a message with . when you left it off. Your own ? and ! are kept."],
     ["guessQuestions", "Detect questions", "\"what is that\" or \"do you know\" end with ? instead of ."],
     ["allCapsExclaim", "Shouting gets !", "A sentence in ALL CAPS ends with ! instead of ."],
-    ["contractions", "Contractions", "dont becomes don't, im becomes I'm, youre becomes you're."],
+    ["contractions", "Contractions", "dont becomes don't, im becomes I'm, its a becomes it's a."],
     ["fixI", "Capital I", "A lone i becomes I (also in i'll, i've)."],
     ["typos", "Common typos", "teh, recieve, definately and friends. Checked locally, nothing is sent anywhere."],
     ["fixArticles", "a / an", "\"a apple\" becomes \"an apple\"."],
