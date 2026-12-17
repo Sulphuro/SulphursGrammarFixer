@@ -68,6 +68,8 @@ DEFAULTS = {
     "fix_repeats": True,
     "fix_spacing": True,
     "proper_nouns": True,
+    "slang": True,
+    "commas": False,
     "abbreviation_list": DEFAULT_ABBREVIATIONS_TEXT,
     "always_caps": DEFAULT_ALWAYS_CAPS,
     "custom_words": DEFAULT_CUSTOM_WORDS,
@@ -132,7 +134,7 @@ ARTICLE_SKIP = {"is", "are", "was", "were", "and", "or", "in", "on", "at", "as",
 QUESTION = re.compile(
     r"^(?:"
     r"(?:what|why|how|who|where)\s+(?:is|are|was|were|do|does|did|can|could|will|would|should|about|happened|else|much|many|long|old|come)\b"
-    r"|(?:what's|who's|where's|how's)\b"
+    r"|(?:what's|who's|where's|how's|whose)\b"
     r"|(?:do|does|did|can|could|are|is|was|were|will|would|should)\s+"
     r"(?:you|u|i|we|they|he|she|it|this|that|there|anyone|anybody|everyone|someone|these|those|my|your|the)\b"
     r")",
@@ -235,6 +237,231 @@ def expand_abbreviations(text, cfg):
     return _pair_regex(tuple(table)).sub(repl, text)
 
 
+# ---------------------------------------------------------------- slang + smart grammar (beta)
+# BEGIN-BETA
+SLANG = {"js": "just", "ima": "I'm going to", "sum": "something", "em": "them", "smt": "something",
+         "yh": "yeah", "ye": "yeah", "gng": "gang"}
+SLANG_RE = re.compile(r"(?<![\w'’./@#-])(" + "|".join(SLANG) + r")(?![\w'’/-]|\.\w)", re.I)
+SLANG_KEEP_CAPS = {"js", "sum", "em", "ye"}
+SUM_PREV = {"the", "a", "an", "this", "that", "their", "its", "his", "her", "my", "our", "your", "large", "small",
+            "whole", "total", "full", "same", "exact", "huge", "tidy", "round", "lump", "one", "no"}
+SUM_NEXT = {"of", "up", "total", "is", "was", "are", "were", "to", "from", "over", "and"}
+EM_NEXT = {"dash", "dashes", "space", "spaces"}
+JS_NEXT = {"is", "was", "are", "has", "file", "files", "code", "framework", "library", "project", "error", "script", "scripts", "bundle", "module", "runtime"}
+
+
+def _prev_word(s, pos):
+    m = re.search(r"([\w'’]+)\W*$", s[:pos])
+    return m.group(1).lower() if m else ""
+
+
+def _next_word(s, pos):
+    m = re.match(r"\W*([\w'’]+)", s[pos:])
+    return m.group(1).lower() if m else ""
+
+
+def fix_slang(text):
+    def rep(m):
+        w = m.group(1)
+        k = w.lower()
+        if len(w) > 1 and w == w.upper() and k in SLANG_KEEP_CAPS:
+            return w
+        prev, nxt = _prev_word(text, m.start()), _next_word(text, m.end())
+        if k == "sum" and (prev in SUM_PREV or nxt in SUM_NEXT or re.match(r"\s*\d", text[m.end():])):
+            return w
+        if k == "em" and (nxt in EM_NEXT or re.search(r"\d\s*$", text[:m.start()])):
+            return w
+        if k == "js" and nxt in JS_NEXT:
+            return w
+        if k == "ye" and nxt in ("olde", "of"):
+            return w
+        return match_case(w, SLANG[k])
+    return SLANG_RE.sub(rep, text)
+
+
+_B = r"(?<![\w'’])"
+_E = r"(?![\w'’])"
+_TO_VERBS = ("go|be|get|see|do|have|leave|say|know|tell|try|make|take|stop|wait|work|eat|sleep|run|play|buy|pay|find|"
+             "ask|hear|check|fix|use|call|come|talk|give|keep|move|start|finish|learn|study|write|read|clean|show|"
+             "watch|help|think|admit|stay|figure|win|lose|change|look|let|put|bring|send|text|meet|remember|worry|"
+             "choose|decide|focus")
+
+# (pattern, template)  - {1} is the first group; flags: ignore case + multiline
+BETA_SWAPS = [
+    (_B + r"(should|could|would|must|might)[ \t]+of" + _E, "{1}'ve"),
+    (_B + r"your[ \t]+(welcome|going|gonna|not|so|very|getting|coming|always|never|just|still|really|already|a|an|the|such)" + _E, "you're {1}"),
+    (_B + r"your[ \t]+(right|wrong)(?=[ \t]*(?:[.,!?]|$)|[ \t]+(?:about|again|as|but|and|so|that|because|though|too|on)" + _E + ")", "you're {1}"),
+    (_B + r"their[ \t]+(is|are|was|were)" + _E, "there {1}"),
+    (_B + r"(?:their|there)[ \t]+(going|gonna|being|doing|getting|coming|not)" + _E, "they're {1}"),
+    (_B + r"(more|less|rather|other|better|worse|bigger|smaller|faster|slower|higher|lower|older|younger|easier|harder|"
+          r"larger|longer|shorter|cheaper|stronger|taller|louder|greater)[ \t]+then" + _E, "{1} than"),
+    (_B + r"(he|she|it)[ \t]+don'?t" + _E, "{1} doesn't"),
+    (_B + r"(you|we|they)[ \t]+was" + _E, "{1} were"),
+    (_B + r"me[ \t]+to(?=[ \t]*(?:[.!?]|$))", "me too"),
+    (_B + r"irregardless" + _E, "regardless"),
+    (_B + r"supposably" + _E, "supposedly"),
+    (_B + r"expresso" + _E, "espresso"),
+    (_B + r"could[ \t]+care[ \t]+less" + _E, "couldn't care less"),
+    (_B + r"for[ \t]+all[ \t]+intensive[ \t]+purposes" + _E, "for all intents and purposes"),
+    (_B + r"nip[ \t]+it[ \t]+in[ \t]+the[ \t]+butt" + _E, "nip it in the bud"),
+    (_B + r"who's[ \t]+(car|phone|house|book|turn|fault|idea|bag|dog|cat|name|team|account|server|channel|room|game)" + _E, "whose {1}"),
+    (_B + r"there[ \t]+is[ \t]+(a[ \t]+few|a[ \t]+couple|many|several|two|three|four|five|lots[ \t]+of)" + _E, "there are {1}"),
+    (_B + r"there[ \t]+was[ \t]+(a[ \t]+few|a[ \t]+couple|many|several|two|three|four|five|lots[ \t]+of)" + _E, "there were {1}"),
+    (_B + r"(everyone|everybody|everything|nobody|nothing)[ \t]+are" + _E, "{1} is"),
+    (_B + r"(everyone|everybody|everything|nobody|nothing)[ \t]+were" + _E, "{1} was"),
+]
+BETA_SWAPS = [(re.compile(p, re.I | re.M), t) for p, t in BETA_SWAPS]
+
+AUX = {"have", "has", "had", "would", "could", "should", "might", "must", "will", "can", "do", "does", "did",
+       "shall", "may"}
+PERFECT_RE = re.compile(_B + r"(I|we|you|they|he|she)[ \t]+(seen|been)" + _E, re.I)
+GOT_RE = re.compile(
+    _B + r"(I|we|you|they|he|she)[ \t]+got[ \t]+(it|this|that|them|nothing|something|everything|enough|no|plenty|"
+    r"a[ \t]+lot|a[ \t]+way|a[ \t]+feeling|a[ \t]+problem|a[ \t]+question|an[ \t]+idea|a[ \t]+plan|a[ \t]+point|"
+    r"to[ \t]+(?:" + _TO_VERBS + "))" + _E, re.I)
+PAST_MARKERS = re.compile(r"(?<![\w'’])(yesterday|ago|last|earlier|then|when|after|before|once|from)(?![\w'’])", re.I)
+GOT_NEXT_SKIP = {"wrong", "right", "back", "from", "off", "out", "away", "down", "in"}
+
+INTRO = {"however", "anyway", "anyways", "honestly", "actually", "basically", "obviously", "unfortunately", "luckily",
+         "fortunately", "meanwhile", "personally", "seriously", "sadly", "hopefully", "clearly", "ultimately", "overall",
+         "otherwise", "therefore", "thus", "instead", "finally", "firstly", "secondly", "thirdly", "hey", "hi", "hello"}
+INTRO_SUBJ = {"yeah", "yes", "yep", "nah", "nope", "no", "okay", "ok", "well", "sure", "sorry", "thanks"}
+SUBJ_START = {"i", "i'm", "i've", "i'll", "i'd", "we", "we're", "we've", "we'll", "you", "you're", "you've", "you'll",
+              "he", "he's", "she", "she's", "they", "they're", "they've", "it", "it's", "that", "that's", "this",
+              "there", "there's", "let's", "my"}
+VOCATIVE = {"guys", "everyone", "everybody", "man", "bro", "dude", "mate", "bruh", "folks", "fam"}
+SUBORDINATORS = {"if", "when", "while", "although", "though", "since", "after", "before", "once", "unless",
+                 "whenever", "because", "until"}
+NOM = {"i", "we", "he", "she", "they"}
+NOM_NEEDS_AUX = {"you", "it"}
+AUX_NEXT = {"will", "would", "can", "could", "should", "might", "must", "may", "shall", "need", "have", "had", "are",
+            "were", "do", "don't", "can't", "won't", "'ll"}
+COMPLEMENT_PREV = {"say", "said", "says", "think", "thought", "know", "knew", "hope", "believe", "feel", "felt",
+                   "guess", "wish", "bet", "see", "saw", "realize", "mean", "means", "show", "shows", "remember",
+                   "understand", "understood", "wonder", "wondered", "that", "whether", "how", "why", "what", "who",
+                   "where", "which", "and", "but", "or", "than", "because", "if", "when", "while", "to", "of", "is",
+                   "was", "are", "were", "be", "been"}
+TELL_VERBS = {"told", "tell", "tells", "asked", "ask", "showed", "show", "promise", "promised", "convinced",
+              "assure", "assured"}
+RUNON_ADV = {"now", "later", "today", "tonight", "tomorrow", "yesterday", "anyway", "anyways", "again"}
+RUNON_SUBJ = {"i", "we", "he", "she", "they"}
+BUT_PREV_SKIP = {"nothing", "anything", "everything", "all", "anyone", "everyone", "nobody", "none"}
+SO_PREV_SKIP = {"just", "only", "not", "even", "and", "or", "but", "so", "such", "said", "say", "says", "think", "thought",
+                "guess", "hope", "believe", "know", "knew", "told"}
+BUT_NEXT = {"i", "we", "you", "he", "she", "they", "it", "there", "this", "that", "my", "your", "the", "our", "his",
+            "her", "their", "a", "an", "now"}
+SO_NEXT = {"i", "we", "he", "she", "they", "it", "there", "you"}
+PURPOSE_AUX = {"could", "can", "would", "might", "may", "will"}
+TOKEN_RE = re.compile(r"[\w'’]+|[^\w\s]")
+
+
+def _is_word(t):
+    return bool(re.match(r"[\w'’]", t))
+
+
+def _base(w):
+    return re.split(r"['’]", w.lower())[0]
+
+
+def _case_first(src, out):
+    return out[:1].upper() + out[1:] if src[:1].isupper() else out
+
+
+def _swap_sentence(s):
+    for rx, tmpl in BETA_SWAPS:
+        s = rx.sub(lambda m, t=tmpl: _case_first(m.group(0), re.sub(r"\{1\}", m.group(1) if m.lastindex else "", t)), s)
+
+    def perfect(m):
+        if _prev_word(s, m.start()) in AUX:
+            return m.group(0)
+        who = m.group(1)
+        return who + ("'s " if who.lower() in ("he", "she") else "'ve ") + m.group(2)
+    s = PERFECT_RE.sub(perfect, s)
+
+    def got(m):
+        if _prev_word(s, m.start()) in AUX or PAST_MARKERS.search(s) or _next_word(s, m.end()) in GOT_NEXT_SKIP:
+            return m.group(0)
+        who = m.group(1)
+        return who + ("'s got " if who.lower() in ("he", "she") else "'ve got ") + m.group(2)
+    return GOT_RE.sub(got, s)
+
+
+def _commas_sentence(s):
+    toks = list(TOKEN_RE.finditer(s))
+    n = len(toks)
+    words = [t.group(0).lower() for t in toks]
+    isw = [_is_word(t.group(0)) for t in toks]
+    f = next((i for i in range(n) if isw[i]), None)
+    if f is None:
+        return s
+    ins = set()  # a comma goes right after token i
+
+    def run(i, j):  # tokens i..j-1 are all words
+        return all(isw[k] for k in range(i, j))
+
+    # 1. intro words / yes / okay / well ...
+    if f + 1 < n and isw[f + 1]:
+        w, nxt = words[f], words[f + 1]
+        if w in ("hey", "hi", "hello") and nxt in VOCATIVE:
+            if f + 2 < n and isw[f + 2]:
+                ins.add(f + 1)
+        elif w in INTRO and not (w in ("hey", "hi", "hello") and nxt == "there"):
+            ins.add(f)
+        elif w in INTRO_SUBJ and nxt in SUBJ_START:
+            ins.add(f)
+        elif w == "thanks" and nxt in VOCATIVE:
+            ins.add(f)
+        elif w == "thank" and nxt == "you" and f + 2 < n and words[f + 2] in VOCATIVE:
+            ins.add(f + 1)
+
+    # 2. "If you come I will go" -> "If you come, I will go"
+    if words[f] in SUBORDINATORS:
+        for j in range(f + 3, n):
+            if not isw[j]:
+                break
+            b = _base(words[j])
+            ok = b in NOM or (b in NOM_NEEDS_AUX and j + 1 < n and words[j + 1] in AUX_NEXT)
+            if not ok:
+                continue
+            if words[j - 1] in COMPLEMENT_PREV or (j - 2 >= f and words[j - 2] in TELL_VERBS):
+                continue
+            ins.add(j - 1)
+            break
+
+    # 3. "updated it now I got it" -> "updated it now, I got it"
+    for k in range(f + 2, n - 1):
+        if words[k] in RUNON_ADV and isw[k - 1] and isw[k - 2] and isw[k + 1] and _base(words[k + 1]) in RUNON_SUBJ:
+            ins.add(k)
+
+    # 4. ", but" / ", so"
+    for k in range(f + 2, n - 1):
+        if words[k] == "but" and run(k - 2, k) and isw[k + 1] and _base(words[k + 1]) in BUT_NEXT:
+            if words[k - 1] in BUT_PREV_SKIP or any(words[i] == "not" and words[i + 1] == "only" for i in range(f, k - 1)):
+                continue
+            ins.add(k - 1)
+        elif words[k] == "so" and run(k - 2, k) and isw[k + 1] and _base(words[k + 1]) in SO_NEXT:
+            if words[k - 1] in SO_PREV_SKIP or (k + 2 < n and words[k + 2] in PURPOSE_AUX):
+                continue
+            ins.add(k - 1)
+
+    out = s
+    for i in sorted(ins, reverse=True):
+        end = toks[i].end()
+        if end < len(out) and out[end] == ",":
+            continue
+        out = out[:end] + "," + out[end:]
+    return out
+
+
+def smart_grammar(text):
+    parts = re.split(r"([.!?]+[ \t]+|\n)", text)
+    for i in range(0, len(parts), 2):
+        loud = len(re.findall(r"[A-Za-z]", parts[i])) >= 3 and parts[i] == parts[i].upper()
+        parts[i] = _commas_sentence(parts[i] if loud else _swap_sentence(parts[i]))
+    return "".join(parts)
+# END-BETA
+
+
 def fix_words(text, c):
     if c["fix_spacing"]:
         text = re.sub(r"(\S)[ \t]{2,}", r"\1 ", text)
@@ -249,6 +476,8 @@ def fix_words(text, c):
 
     if c["typos"]:
         text = TYPO_RE.sub(lambda m: match_case(m.group(0), TYPOS[m.group(0).lower()]), text)
+    if c["slang"]:
+        text = fix_slang(text)
     if c["contractions"]:
         text = CONTRACTION_RE.sub(lambda m: match_case(m.group(0), CONTRACTIONS[m.group(0).lower()]), text)
         text = ITS_RE.sub(lambda m: match_case(m.group(0), "it's"), text)
@@ -276,6 +505,8 @@ def fix_words(text, c):
         text = ARTICLES.sub(art, text)
     if c["proper_nouns"]:
         text = PROPER_NOUNS.sub(lambda m: m.group(0)[0].upper() + m.group(0)[1:], text)
+    if c["commas"]:
+        text = smart_grammar(text)
     return text
 
 

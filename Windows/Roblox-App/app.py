@@ -631,6 +631,11 @@ class App(ctk.CTk):
             ("fix_repeats", "Repeated words", "\"the the\" becomes \"the\"."),
             ("fix_spacing", "Spacing", "Removes double spaces and fixes \"hello,world\"."),
             ("proper_nouns", "Days, months, languages", "monday becomes Monday, english becomes English."),
+            ("slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become "
+                               "something, em becomes them, gng becomes gang."),
+            ("commas", "Smart grammar (beta)", "Rewrites run-on sentences: adds commas (\"Updated it now I got it\" "
+                                               "becomes \"Updated it now, I've got it\") and fixes mistakes like should of, "
+                                               "your welcome and better then. Can be wrong sometimes, so it starts off."),
         ]
         for key, title, desc in rows:
             self.switch_row(p, title, desc, key)

@@ -169,9 +169,14 @@ const settings = definePluginSettings({
         description: "Capitalize days, months and languages (monday -> Monday)",
         default: true
     },
+    slang: {
+        type: OptionType.BOOLEAN,
+        description: "Expand slang (js -> just, ima -> I'm going to, yh -> yeah, smt -> something)",
+        default: true
+    },
     commas: {
         type: OptionType.BOOLEAN,
-        description: "Experimental: add commas after intro words (However, ...) and before \"but\"",
+        description: "Beta: smart grammar. Adds commas (intro words, \"but\", \"so\", \"If you come, I will go\") and fixes common mistakes (should of, your welcome, I got it -> I've got it)",
         default: false
     },
     alwaysCaps: {
@@ -355,6 +360,225 @@ function expandAbbreviations(text: string): string {
     });
 }
 
+// BEGIN-BETA
+// ---------- slang + smart grammar (beta) ----------
+// Keep this block in sync with the "BEGIN-BETA" block in roblox-app/polish.py.
+
+const SLANG: Record<string, string> = {
+    js: "just", ima: "I'm going to", sum: "something", em: "them", smt: "something",
+    yh: "yeah", ye: "yeah", gng: "gang"
+};
+const SLANG_RE = new RegExp(`(?<![\\w'’./@#-])(${Object.keys(SLANG).join("|")})(?![\\w'’/-]|\\.\\w)`, "gi");
+const SLANG_KEEP_CAPS = new Set(["js", "sum", "em", "ye"]);
+const SUM_PREV = new Set(["the", "a", "an", "this", "that", "their", "its", "his", "her", "my", "our", "your", "large", "small",
+    "whole", "total", "full", "same", "exact", "huge", "tidy", "round", "lump", "one", "no"]);
+const SUM_NEXT = new Set(["of", "up", "total", "is", "was", "are", "were", "to", "from", "over", "and"]);
+const EM_NEXT = new Set(["dash", "dashes", "space", "spaces"]);
+const JS_NEXT = new Set(["is", "was", "are", "has", "file", "files", "code", "framework", "library", "project", "error", "script", "scripts", "bundle", "module", "runtime"]);
+
+function prevWord(s: string, pos: number): string {
+    const m = s.slice(0, pos).match(/([\w'’]+)\W*$/);
+    return m ? m[1].toLowerCase() : "";
+}
+
+function nextWord(s: string, pos: number): string {
+    const m = s.slice(pos).match(/^\W*([\w'’]+)/);
+    return m ? m[1].toLowerCase() : "";
+}
+
+function fixSlang(text: string): string {
+    return text.replace(SLANG_RE, (w: string, _g: string, offset: number, str: string) => {
+        const k = w.toLowerCase();
+        if (w.length > 1 && w === w.toUpperCase() && SLANG_KEEP_CAPS.has(k)) return w;
+        const end = offset + w.length;
+        const prev = prevWord(str, offset), next = nextWord(str, end);
+        if (k === "sum" && (SUM_PREV.has(prev) || SUM_NEXT.has(next) || /^\s*\d/.test(str.slice(end)))) return w;
+        if (k === "em" && (EM_NEXT.has(next) || /\d\s*$/.test(str.slice(0, offset)))) return w;
+        if (k === "js" && JS_NEXT.has(next)) return w;
+        if (k === "ye" && (next === "olde" || next === "of")) return w;
+        return matchCase(w, SLANG[k]);
+    });
+}
+
+const B_ = "(?<![\\w'’])";
+const E_ = "(?![\\w'’])";
+const TO_VERBS = "go|be|get|see|do|have|leave|say|know|tell|try|make|take|stop|wait|work|eat|sleep|run|play|buy|pay|find|" +
+    "ask|hear|check|fix|use|call|come|talk|give|keep|move|start|finish|learn|study|write|read|clean|show|" +
+    "watch|help|think|admit|stay|figure|win|lose|change|look|let|put|bring|send|text|meet|remember|worry|" +
+    "choose|decide|focus";
+
+// [pattern, template] - {1} is the first group; flags: ignore case + multiline
+const BETA_SWAPS: [RegExp, string][] = ([
+    [B_ + "(should|could|would|must|might)[ \\t]+of" + E_, "{1}'ve"],
+    [B_ + "your[ \\t]+(welcome|going|gonna|not|so|very|getting|coming|always|never|just|still|really|already|a|an|the|such)" + E_, "you're {1}"],
+    [B_ + "your[ \\t]+(right|wrong)(?=[ \\t]*(?:[.,!?]|$)|[ \\t]+(?:about|again|as|but|and|so|that|because|though|too|on)" + E_ + ")", "you're {1}"],
+    [B_ + "their[ \\t]+(is|are|was|were)" + E_, "there {1}"],
+    [B_ + "(?:their|there)[ \\t]+(going|gonna|being|doing|getting|coming|not)" + E_, "they're {1}"],
+    [B_ + "(more|less|rather|other|better|worse|bigger|smaller|faster|slower|higher|lower|older|younger|easier|harder|" +
+        "larger|longer|shorter|cheaper|stronger|taller|louder|greater)[ \\t]+then" + E_, "{1} than"],
+    [B_ + "(he|she|it)[ \\t]+don'?t" + E_, "{1} doesn't"],
+    [B_ + "(you|we|they)[ \\t]+was" + E_, "{1} were"],
+    [B_ + "me[ \\t]+to(?=[ \\t]*(?:[.!?]|$))", "me too"],
+    [B_ + "irregardless" + E_, "regardless"],
+    [B_ + "supposably" + E_, "supposedly"],
+    [B_ + "expresso" + E_, "espresso"],
+    [B_ + "could[ \\t]+care[ \\t]+less" + E_, "couldn't care less"],
+    [B_ + "for[ \\t]+all[ \\t]+intensive[ \\t]+purposes" + E_, "for all intents and purposes"],
+    [B_ + "nip[ \\t]+it[ \\t]+in[ \\t]+the[ \\t]+butt" + E_, "nip it in the bud"],
+    [B_ + "who's[ \\t]+(car|phone|house|book|turn|fault|idea|bag|dog|cat|name|team|account|server|channel|room|game)" + E_, "whose {1}"],
+    [B_ + "there[ \\t]+is[ \\t]+(a[ \\t]+few|a[ \\t]+couple|many|several|two|three|four|five|lots[ \\t]+of)" + E_, "there are {1}"],
+    [B_ + "there[ \\t]+was[ \\t]+(a[ \\t]+few|a[ \\t]+couple|many|several|two|three|four|five|lots[ \\t]+of)" + E_, "there were {1}"],
+    [B_ + "(everyone|everybody|everything|nobody|nothing)[ \\t]+are" + E_, "{1} is"],
+    [B_ + "(everyone|everybody|everything|nobody|nothing)[ \\t]+were" + E_, "{1} was"]
+] as [string, string][]).map(([p, t]) => [new RegExp(p, "gim"), t] as [RegExp, string]);
+
+const AUX = new Set(["have", "has", "had", "would", "could", "should", "might", "must", "will", "can", "do", "does", "did", "shall", "may"]);
+const PERFECT_RE = new RegExp(B_ + "(I|we|you|they|he|she)[ \\t]+(seen|been)" + E_, "gi");
+const GOT_RE = new RegExp(
+    B_ + "(I|we|you|they|he|she)[ \\t]+got[ \\t]+(it|this|that|them|nothing|something|everything|enough|no|plenty|" +
+    "a[ \\t]+lot|a[ \\t]+way|a[ \\t]+feeling|a[ \\t]+problem|a[ \\t]+question|an[ \\t]+idea|a[ \\t]+plan|a[ \\t]+point|" +
+    "to[ \\t]+(?:" + TO_VERBS + "))" + E_, "gi");
+const PAST_MARKERS = /(?<![\w'’])(yesterday|ago|last|earlier|then|when|after|before|once|from)(?![\w'’])/i;
+const GOT_NEXT_SKIP = new Set(["wrong", "right", "back", "from", "off", "out", "away", "down", "in"]);
+
+const INTRO = new Set(["however", "anyway", "anyways", "honestly", "actually", "basically", "obviously", "unfortunately", "luckily",
+    "fortunately", "meanwhile", "personally", "seriously", "sadly", "hopefully", "clearly", "ultimately", "overall",
+    "otherwise", "therefore", "thus", "instead", "finally", "firstly", "secondly", "thirdly", "hey", "hi", "hello"]);
+const INTRO_SUBJ = new Set(["yeah", "yes", "yep", "nah", "nope", "no", "okay", "ok", "well", "sure", "sorry", "thanks"]);
+const SUBJ_START = new Set(["i", "i'm", "i've", "i'll", "i'd", "we", "we're", "we've", "we'll", "you", "you're", "you've", "you'll",
+    "he", "he's", "she", "she's", "they", "they're", "they've", "it", "it's", "that", "that's", "this",
+    "there", "there's", "let's", "my"]);
+const VOCATIVE = new Set(["guys", "everyone", "everybody", "man", "bro", "dude", "mate", "bruh", "folks", "fam"]);
+const SUBORDINATORS = new Set(["if", "when", "while", "although", "though", "since", "after", "before", "once", "unless",
+    "whenever", "because", "until"]);
+const NOM = new Set(["i", "we", "he", "she", "they"]);
+const NOM_NEEDS_AUX = new Set(["you", "it"]);
+const AUX_NEXT = new Set(["will", "would", "can", "could", "should", "might", "must", "may", "shall", "need", "have", "had", "are",
+    "were", "do", "don't", "can't", "won't", "'ll"]);
+const COMPLEMENT_PREV = new Set(["say", "said", "says", "think", "thought", "know", "knew", "hope", "believe", "feel", "felt",
+    "guess", "wish", "bet", "see", "saw", "realize", "mean", "means", "show", "shows", "remember",
+    "understand", "understood", "wonder", "wondered", "that", "whether", "how", "why", "what", "who",
+    "where", "which", "and", "but", "or", "than", "because", "if", "when", "while", "to", "of", "is",
+    "was", "are", "were", "be", "been"]);
+const TELL_VERBS = new Set(["told", "tell", "tells", "asked", "ask", "showed", "show", "promise", "promised", "convinced",
+    "assure", "assured"]);
+const RUNON_ADV = new Set(["now", "later", "today", "tonight", "tomorrow", "yesterday", "anyway", "anyways", "again"]);
+const RUNON_SUBJ = new Set(["i", "we", "he", "she", "they"]);
+const BUT_PREV_SKIP = new Set(["nothing", "anything", "everything", "all", "anyone", "everyone", "nobody", "none"]);
+const SO_PREV_SKIP = new Set(["just", "only", "not", "even", "and", "or", "but", "so", "such", "said", "say", "says", "think", "thought",
+    "guess", "hope", "believe", "know", "knew", "told"]);
+const BUT_NEXT = new Set(["i", "we", "you", "he", "she", "they", "it", "there", "this", "that", "my", "your", "the", "our", "his",
+    "her", "their", "a", "an", "now"]);
+const SO_NEXT = new Set(["i", "we", "he", "she", "they", "it", "there", "you"]);
+const PURPOSE_AUX = new Set(["could", "can", "would", "might", "may", "will"]);
+
+function isWordTok(t: string): boolean {
+    return /^[\w'’]/.test(t);
+}
+
+function baseWord(w: string): string {
+    return w.toLowerCase().split(/['’]/)[0];
+}
+
+function caseFirst(src: string, out: string): string {
+    return /^[A-Z]/.test(src) ? out[0].toUpperCase() + out.slice(1) : out;
+}
+
+function swapSentence(s: string): string {
+    for (const [rx, tmpl] of BETA_SWAPS) {
+        s = s.replace(rx, (...a: any[]) => caseFirst(a[0], tmpl.replace("{1}", typeof a[1] === "string" ? a[1] : "")));
+    }
+    const before = s;
+    s = s.replace(PERFECT_RE, (m: string, who: string, verb: string, offset: number) => {
+        if (AUX.has(prevWord(before, offset))) return m;
+        return who + (/^(he|she)$/i.test(who) ? "'s " : "'ve ") + verb;
+    });
+    const mid = s;
+    return s.replace(GOT_RE, (m: string, who: string, obj: string, offset: number) => {
+        if (AUX.has(prevWord(mid, offset)) || PAST_MARKERS.test(mid) || GOT_NEXT_SKIP.has(nextWord(mid, offset + m.length))) return m;
+        return who + (/^(he|she)$/i.test(who) ? "'s got " : "'ve got ") + obj;
+    });
+}
+
+function commasSentence(s: string): string {
+    const toks = [...s.matchAll(/[\w'’]+|[^\w\s]/g)];
+    const n = toks.length;
+    const words = toks.map(t => t[0].toLowerCase());
+    const isw = toks.map(t => isWordTok(t[0]));
+    const f = isw.indexOf(true);
+    if (f < 0) return s;
+    const ins = new Set<number>(); // a comma goes right after token i
+    const run = (i: number, j: number) => { for (let k = i; k < j; k++) if (!isw[k]) return false; return true; };
+
+    // 1. intro words / yes / okay / well ...
+    if (f + 1 < n && isw[f + 1]) {
+        const w = words[f], nxt = words[f + 1];
+        const greet = w === "hey" || w === "hi" || w === "hello";
+        if (greet && VOCATIVE.has(nxt)) {
+            if (f + 2 < n && isw[f + 2]) ins.add(f + 1);
+        } else if (INTRO.has(w) && !(greet && nxt === "there")) {
+            ins.add(f);
+        } else if (INTRO_SUBJ.has(w) && SUBJ_START.has(nxt)) {
+            ins.add(f);
+        } else if (w === "thanks" && VOCATIVE.has(nxt)) {
+            ins.add(f);
+        } else if (w === "thank" && nxt === "you" && f + 2 < n && VOCATIVE.has(words[f + 2])) {
+            ins.add(f + 1);
+        }
+    }
+
+    // 2. "If you come I will go" -> "If you come, I will go"
+    if (SUBORDINATORS.has(words[f])) {
+        for (let j = f + 3; j < n; j++) {
+            if (!isw[j]) break;
+            const b = baseWord(words[j]);
+            const ok = NOM.has(b) || (NOM_NEEDS_AUX.has(b) && j + 1 < n && AUX_NEXT.has(words[j + 1]));
+            if (!ok) continue;
+            if (COMPLEMENT_PREV.has(words[j - 1]) || (j - 2 >= f && TELL_VERBS.has(words[j - 2]))) continue;
+            ins.add(j - 1);
+            break;
+        }
+    }
+
+    // 3. "updated it now I got it" -> "updated it now, I got it"
+    for (let k = f + 2; k < n - 1; k++) {
+        if (RUNON_ADV.has(words[k]) && isw[k - 1] && isw[k - 2] && isw[k + 1] && RUNON_SUBJ.has(baseWord(words[k + 1]))) {
+            ins.add(k);
+        }
+    }
+
+    // 4. ", but" / ", so"
+    for (let k = f + 2; k < n - 1; k++) {
+        if (words[k] === "but" && run(k - 2, k) && isw[k + 1] && BUT_NEXT.has(baseWord(words[k + 1]))) {
+            let notOnly = false;
+            for (let i = f; i < k - 1; i++) if (words[i] === "not" && words[i + 1] === "only") notOnly = true;
+            if (BUT_PREV_SKIP.has(words[k - 1]) || notOnly) continue;
+            ins.add(k - 1);
+        } else if (words[k] === "so" && run(k - 2, k) && isw[k + 1] && SO_NEXT.has(baseWord(words[k + 1]))) {
+            if (SO_PREV_SKIP.has(words[k - 1]) || (k + 2 < n && PURPOSE_AUX.has(words[k + 2]))) continue;
+            ins.add(k - 1);
+        }
+    }
+
+    let out = s;
+    for (const i of [...ins].sort((a, b) => b - a)) {
+        const end = toks[i].index! + toks[i][0].length;
+        if (end < out.length && out[end] === ",") continue;
+        out = out.slice(0, end) + "," + out.slice(end);
+    }
+    return out;
+}
+
+function smartGrammar(text: string): string {
+    const parts = text.split(/([.!?]+[ \t]+|\n)/);
+    for (let i = 0; i < parts.length; i += 2) {
+        const loud = (parts[i].match(/[A-Za-z]/g) || []).length >= 3 && parts[i] === parts[i].toUpperCase();
+        parts[i] = commasSentence(loud ? parts[i] : swapSentence(parts[i]));
+    }
+    return parts.join("");
+}
+// END-BETA
+
 function fixWords(text: string): string {
     const s = settings.store;
 
@@ -375,6 +599,9 @@ function fixWords(text: string): string {
 
     if (s.typos) {
         text = text.replace(TYPO_RE, m => matchCase(m, TYPOS[m.toLowerCase()]));
+    }
+    if (s.slang) {
+        text = fixSlang(text);
     }
     if (s.contractions) {
         text = text.replace(CONTRACTION_RE, m => matchCase(m, CONTRACTIONS[m.toLowerCase()]));
@@ -406,12 +633,7 @@ function fixWords(text: string): string {
         text = text.replace(PROPER_NOUNS, m => m[0].toUpperCase() + m.slice(1));
     }
     if (s.commas) {
-        const intro = new RegExp(`(^|[.!?]\\s+|\\n)(${INTRO_WORDS.join("|")})(\\s+)(?=\\p{L})`, "giu");
-        text = text.replace(intro, "$1$2,$3");
-        text = text.replace(
-            /(?<!\b(?:nothing|anything|everything|all|anyone|everyone|nobody|none|not only)\s)(\p{L}[\p{L}\p{N}'’]*(?:[ \t]+[\p{L}\p{N}'’]+){2,}) but (?!also)(?=\p{L})/giu,
-            "$1, but "
-        );
+        text = smartGrammar(text);
     }
     return text;
 }
@@ -998,7 +1220,7 @@ function HoverMenu() {
 const ALL_KEYS = [
     "grammarEnabled", "abbreviationsEnabled", "hoverMenu", "effects", "sounds", "volume",
     "capitalize", "addPeriod", "allCapsExclaim", "guessQuestions", "contractions", "fixI", "typos",
-    "fixArticles", "fixRepeats", "fixSpacing", "properNouns", "commas",
+    "fixArticles", "fixRepeats", "fixSpacing", "properNouns", "slang", "commas",
     "alwaysCaps", "customWords", "abbreviationList", "ignorePrefixes", "debug"
 ];
 
@@ -1023,7 +1245,8 @@ const GRAMMAR_ROWS: [string, string, string][] = [
     ["fixRepeats", "Repeated words", "\"the the\" becomes \"the\"."],
     ["fixSpacing", "Spacing", "Removes double spaces and fixes \"hello,world\"."],
     ["properNouns", "Days, months, languages", "monday becomes Monday, english becomes English."],
-    ["commas", "Commas (experimental)", "Adds commas after intro words (However, ...) and before \"but\"."]
+    ["slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become something, em becomes them, gng becomes gang."],
+    ["commas", "Smart grammar (beta)", "Rewrites run-on sentences: adds commas (\"Updated it now I got it\" becomes \"Updated it now, I've got it\") and fixes mistakes like should of, your welcome and better then. Can be wrong sometimes, so it starts off."]
 ];
 
 function SwitchRow({ k, title, desc, variant = "grammar" }: { k: string; title: string; desc: string; variant?: Variant; }) {
