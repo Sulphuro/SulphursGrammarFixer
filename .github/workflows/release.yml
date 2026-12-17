@@ -1,11 +1,11 @@
 name: Build and release
 
-# Push a tag like  v1.0.0  and this builds the Windows app, the Mac app and the installers,
+# Push a tag like  v1.0.0  (or 1.0.0) and this builds the Windows app, the Mac app and the installers,
 # then attaches them to a GitHub Release. You can also run it by hand (Actions tab > Run workflow)
 # to just get the files as downloadable artifacts.
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "[0-9]*"]
   workflow_dispatch:
 
 permissions:
@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Stamp version from tag
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/')
         working-directory: .
         shell: bash
         run: python tools/stamp_version.py "$GITHUB_REF_NAME"
@@ -55,7 +55,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Stamp version from tag
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/')
         working-directory: .
         shell: bash
         run: python tools/stamp_version.py "$GITHUB_REF_NAME"
@@ -83,7 +83,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Stamp version from tag
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/')
         working-directory: .
         shell: bash
         run: python tools/stamp_version.py "$GITHUB_REF_NAME"

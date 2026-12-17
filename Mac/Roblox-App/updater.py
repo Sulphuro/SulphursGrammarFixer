@@ -46,5 +46,6 @@ def latest_release(timeout=8):
 
 
 def download_url(tag, windows):
+    """The zip of the newest release (works whether the tag is written v1.0.3 or 1.0.3)."""
     name = "Roblox-App-Windows.zip" if windows else "Roblox-App-Mac.zip"
-    return "https://github.com/%s/releases/download/v%s/%s" % (REPO, tag, name)
+    return "https://github.com/%s/releases/latest/download/%s" % (REPO, name)
