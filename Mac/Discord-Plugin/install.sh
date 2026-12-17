@@ -45,7 +45,7 @@ echo "${c_mag}    Sulphur's Grammar Fixer  -  Discord plugin (Mac)${c_off}"
 echo "${c_mag}    Made by Sulphur${c_off}"
 echo "${c_mag}  ==================================================${c_off}"
 
-[ "$(uname)" = "Darwin" ] || fail "This installer is for macOS. Windows users: use the installer-windows folder."
+[ "$(uname)" = "Darwin" ] || fail "This installer is for macOS. Windows users: use the Windows/Discord-Plugin folder."
 if [ "$UNINSTALL" = "0" ] && [ ! -f "$PLUGIN_SRC" ]; then
     fail "I can't find plugin/index.tsx next to this script. Extract the whole download first."
 fi

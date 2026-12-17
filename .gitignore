@@ -6,4 +6,4 @@ dist/
 release/
 *.spec
 .DS_Store
-roblox-app/assets/icon.icns
+**/assets/icon.icns

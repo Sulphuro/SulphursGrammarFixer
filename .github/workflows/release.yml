@@ -16,7 +16,7 @@ jobs:
     runs-on: windows-latest
     defaults:
       run:
-        working-directory: roblox-app
+        working-directory: Windows/Roblox-App
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -33,17 +33,17 @@ jobs:
           New-Item -ItemType Directory -Force -Path $pkg | Out-Null
           Copy-Item -Recurse dist\SulphursGrammarFixer $pkg
           Copy-Item "release_extras\READ ME FIRST.txt" $pkg
-          Compress-Archive -Path $pkg -DestinationPath SulphursGrammarFixer-Windows.zip
+          Compress-Archive -Path $pkg -DestinationPath Roblox-App-Windows.zip
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: roblox-app/SulphursGrammarFixer-Windows.zip
+          path: Windows/Roblox-App/Roblox-App-Windows.zip
 
   mac:
     runs-on: macos-14
     defaults:
       run:
-        working-directory: roblox-app
+        working-directory: Mac/Roblox-App
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -59,11 +59,11 @@ jobs:
           mkdir -p "pkg/Sulphurs Grammar Fixer"
           cp -R dist/SulphursGrammarFixer.app "pkg/Sulphurs Grammar Fixer/"
           cp "release_extras/READ ME FIRST (Mac).txt" "pkg/Sulphurs Grammar Fixer/READ ME FIRST.txt"
-          ditto -c -k --keepParent "pkg/Sulphurs Grammar Fixer" SulphursGrammarFixer-Mac.zip
+          ditto -c -k --keepParent "pkg/Sulphurs Grammar Fixer" Roblox-App-Mac.zip
       - uses: actions/upload-artifact@v4
         with:
           name: mac
-          path: roblox-app/SulphursGrammarFixer-Mac.zip
+          path: Mac/Roblox-App/Roblox-App-Mac.zip
 
   installers:
     runs-on: ubuntu-latest
@@ -71,10 +71,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Zip the Discord plugin installers
         run: |
+          python3 tools/sync.py
           mkdir out
-          cp discord-plugin/index.tsx out/sulphursGrammarFixer-index.tsx
-          (cd installer-windows && zip -r ../out/DiscordPluginInstaller-Windows.zip .)
-          (cd installer-mac && zip -r ../out/DiscordPluginInstaller-Mac.zip .)
+          cp source/discord-plugin/index.tsx out/sulphursGrammarFixer-index.tsx
+          (cd Windows/Discord-Plugin && zip -r ../../out/Discord-Plugin-Windows.zip .)
+          (cd Mac/Discord-Plugin && zip -r ../../out/Discord-Plugin-Mac.zip .)
       - uses: actions/upload-artifact@v4
         with:
           name: installers
@@ -95,9 +96,13 @@ jobs:
           generate_release_notes: true
           body: |
             ## Downloads
-            - **SulphursGrammarFixer-Windows.zip** - the Roblox grammar fixer for Windows. Extract it and run `SulphursGrammarFixer.exe`.
-            - **SulphursGrammarFixer-Mac.zip** - the same for Mac (Apple Silicon). Read `READ ME FIRST.txt` inside.
-            - **DiscordPluginInstaller-Windows.zip** / **DiscordPluginInstaller-Mac.zip** - installs the Vencord plugin for you.
-            - **sulphursGrammarFixer-index.tsx** - just the plugin file, for manual installs.
+            Four downloads, pick the one for your computer:
+
+            | | Windows | Mac |
+            |---|---|---|
+            | **Discord plugin** (installs it for you) | `Discord-Plugin-Windows.zip` | `Discord-Plugin-Mac.zip` |
+            | **Roblox grammar fixer** (the app) | `Roblox-App-Windows.zip` | `Roblox-App-Mac.zip` (Apple Silicon) |
+
+            Plus `sulphursGrammarFixer-index.tsx`, just the plugin file, for manual installs.
 
             Join the Discord for updates: https://discord.gg/2WvEp8CCYE
