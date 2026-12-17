@@ -1,0 +1,51 @@
+==========================================
+   SULPHUR'S GRAMMAR FIXER
+   Made by Sulphur  -  tiktok.com/@sulphur.ae
+==========================================
+
+Fixes your Roblox chat messages the moment you press Enter.
+
+   i dont know what teh problem is   ->   I don't know what the problem is.
+   tbh u r right                     ->   To be honest you are right.
+
+
+HOW TO START
+------------
+ 1. Extract this whole folder anywhere (Desktop is fine).
+    Do not run it from inside the zip.
+ 2. Open the folder and double-click  SulphursGrammarFixer.exe
+ 3. Open Roblox, type in the chat and press Enter. That's it.
+
+ Tip: right-click SulphursGrammarFixer.exe > "Pin to taskbar".
+
+
+WHAT IT DOES
+------------
+ - When Roblox is the window you are using and you press Enter in the chat,
+   it copies what you typed, cleans it up and sends the clean version.
+ - Capital letters, full stops, don't / I'm, common typos, a / an,
+   abbreviations (u = you, tbh = to be honest ...) and your own words.
+ - Every setting is in the app, and everything is saved automatically.
+ - Turn it off any time with the ON / OFF button in the bottom left corner.
+
+
+"WINDOWS PROTECTED YOUR PC"?
+----------------------------
+ Windows shows this for every new program that is not from a big company.
+ Click "More info" and then "Run anyway".
+ The app only watches the Enter key while Roblox is in front. It does not
+ record what you type, and it never sends anything over the internet.
+
+
+GOOD TO KNOW
+------------
+ - It does not touch the Roblox game files or inject anything into Roblox.
+   It only presses keys for you, like a keyboard macro would.
+ - Use it at your own risk. Roblox can change its rules at any time.
+ - Your settings live in  %APPDATA%\SulphursGrammarFixer
+ - On start it invites you to the Discord for updates. Tick "Don't ask again" and press
+   Understood to hide it for good. The Discord icon in the top right opens it again.
+
+
+Made by Sulphur
+https://www.tiktok.com/@sulphur.ae

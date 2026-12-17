@@ -1,0 +1,1372 @@
+/*
+ * Sulphur's Grammar Fixer - a Vencord userplugin
+ *
+ * Cleans up your messages at the moment you send (or edit) them, never while typing.
+ * Two buttons are added to the chat bar so you can switch things on and off quickly:
+ *   [Aa]  = grammar cleanup        [BTW] = abbreviation expansion
+ * (a slash through the icon means it's switched off)
+ *
+ * Grammar cleanup:
+ *  - Capitalizes sentences, adds ending punctuation (keeps your ? and !)
+ *  - ALL CAPS sentences get "!", questions like "what is that" get "?"
+ *  - dont -> don't, im -> I'm, lone "i" -> "I", common typos
+ *  - Words like VC / DM / GPU always in caps, plus your own spellings (youtube -> YouTube)
+ *  - Days, months and languages get capitalized
+ *  - a/an fixing, "the the" -> "the", double spaces, "hello,world" -> "hello, world"
+ *  - Optional commas
+ *
+ * Abbreviations: u -> you, tbh -> to be honest, etc. (fully editable list in the settings)
+ *
+ * Code blocks, inline code, links, mentions and emoji are never touched.
+ *
+ * Install: Vencord/src/userplugins/autoPolish/index.tsx   (delete the old index.ts!) then pnpm build
+ */
+
+import { ChatBarButton, ChatBarButtonFactory } from "@api/ChatButtons";
+import { definePluginSettings } from "@api/Settings";
+import { ModalCloseButton, ModalContent, ModalHeader, ModalRoot, ModalSize, openModal } from "@utils/modal";
+import definePlugin, { OptionType } from "@utils/types";
+import { ReactDOM, useEffect, useRef, useState } from "@webpack/common";
+
+// ---------- settings ----------
+
+const DEFAULT_ABBREVIATIONS = [
+    // basics
+    "u=you", "ur=your", "urs=yours", "r=are", "y=why", "ya=you", "pls=please", "plz=please",
+    "thx=thanks", "ty=thank you", "tysm=thank you so much", "np=no problem", "yw=you're welcome",
+    "mb=my bad", "sry=sorry", "soz=sorry",
+    // opinions / feelings
+    "idk=I don't know", "ion=I don't", "iont=I don't", "ik=I know", "ikr=I know right",
+    "idc=I don't care", "ig=I guess", "imo=in my opinion", "imho=in my humble opinion",
+    "tbh=to be honest", "ngl=not gonna lie", "icl=I can't lie", "fr=for real", "frfr=for real for real",
+    "istg=I swear to God", "ong=on God", "bffr=be for real", "wtf=what the fuck", "stfu=shut the fuck up",
+    "bs=bullshit", "shyt=shit", "sht=shit", "btch=bitch", "mf=motherfucker",
+    // time
+    "rn=right now", "atm=at the moment", "tmrw=tomorrow", "gn=good night", "gm=good morning",
+    "ttyl=talk to you later", "cya=see you", "bday=birthday",
+    // because / before / etc
+    "bc=because", "bcs=because", "cuz=because", "coz=because", "b4=before", "abt=about",
+    "tho=though", "doe=though", "thru=through", "w/=with", "w/o=without",
+    // chat
+    "omw=on my way", "brb=be right back", "btw=by the way", "fyi=for your information",
+    "ppl=people", "msg=message", "convo=conversation", "def=definitely", "obv=obviously",
+    "prob=probably", "prolly=probably", "rlly=really", "rly=really", "ofc=of course",
+    "wdym=what do you mean", "wym=what you mean", "hbu=how about you", "wbu=what about you",
+    "wya=where you at", "wyd=what are you doing", "hru=how are you", "wsg=what's good",
+    "sup=what's up", "hmu=hit me up", "lmk=let me know", "irl=in real life", "nvm=never mind",
+    "smh=shaking my head", "gtg=got to go", "jk=just kidding", "afk=away from keyboard",
+    "ggs=good games", "gl=good luck", "hf=have fun", "gc=group chat", "pfp=profile picture",
+    "pov=point of view", "fomo=fear of missing out", "yolo=you only live once",
+    "iykyk=if you know you know", "fasho=for sure", "fs=for sure",
+    // short slang
+    "k=okay", "kk=okay", "alr=alright", "aight=alright", "nd=and", "dat=that", "dis=this",
+    "nun=nothing", "sumn=something", "smth=something", "tryna=trying to", "finna=going to",
+    "gonna=going to", "wanna=want to", "gotta=got to", "lemme=let me", "gimme=give me",
+    "kinda=kind of", "sorta=sort of", "outta=out of", "lotta=lot of", "dunno=don't know"
+].join(",");
+
+const DEFAULT_ALWAYS_CAPS = "vc,dm,pm,pc,tv,ai,gpu,cpu,ram,fps,usb,usa,uk,eu,faq,pdf,url,html,css,ui,ux,api,vpn,ssd,hdd,ceo,asap,eta,diy";
+const DEFAULT_CUSTOM_WORDS = "dms=DMs,discord=Discord,youtube=YouTube,iphone=iPhone,github=GitHub,javascript=JavaScript,tiktok=TikTok,ios=iOS,android=Android";
+
+const DISCORD_INVITE = "https://discord.gg/2WvEp8CCYE";
+const DISCORD_PATH = "M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z";
+
+const settings = definePluginSettings({
+    discordButton: {
+        type: OptionType.COMPONENT,
+        component: () => <DiscordSettingsButton />
+    },
+    hideDiscordPrompt: {
+        type: OptionType.BOOLEAN,
+        description: "Don't show the Discord invite pop-up when Discord starts",
+        default: false,
+        hidden: true
+    },
+    grammarEnabled: {
+        type: OptionType.BOOLEAN,
+        description: "Master switch for grammar cleanup (also the [Aa] button in the chat bar)",
+        default: true
+    },
+    abbreviationsEnabled: {
+        type: OptionType.BOOLEAN,
+        description: "Master switch for abbreviation expansion (also the [BTW] button in the chat bar)",
+        default: true
+    },
+    effects: {
+        type: OptionType.BOOLEAN,
+        description: "Play an animation (burst, ring, ON/OFF pop) when you click the chat bar buttons",
+        default: true
+    },
+    sounds: {
+        type: OptionType.BOOLEAN,
+        description: "Play a sound effect when you click the chat bar buttons",
+        default: true
+    },
+    hoverMenu: {
+        type: OptionType.BOOLEAN,
+        description: "Show one chat bar icon that pops out the buttons when you hover it (off = three separate buttons)",
+        default: true
+    },
+    volume: {
+        type: OptionType.SLIDER,
+        description: "Sound effect volume",
+        markers: [0, 25, 50, 75, 100],
+        default: 60,
+        stickToMarkers: false
+    },
+    capitalize: {
+        type: OptionType.BOOLEAN,
+        description: "Capitalize the first letter of each sentence",
+        default: true
+    },
+    addPeriod: {
+        type: OptionType.BOOLEAN,
+        description: "Add a period at the end of lines that have no ending punctuation",
+        default: true
+    },
+    allCapsExclaim: {
+        type: OptionType.BOOLEAN,
+        description: "End ALL CAPS sentences with ! instead of .",
+        default: true
+    },
+    guessQuestions: {
+        type: OptionType.BOOLEAN,
+        description: "End obvious questions (\"what is that\", \"do you know\") with ? instead of .",
+        default: true
+    },
+    contractions: {
+        type: OptionType.BOOLEAN,
+        description: "Turn dont into don't, im into I'm, etc.",
+        default: true
+    },
+    fixI: {
+        type: OptionType.BOOLEAN,
+        description: "Turn a lone \"i\" into \"I\"",
+        default: true
+    },
+    typos: {
+        type: OptionType.BOOLEAN,
+        description: "Fix common typos (teh -> the, recieve -> receive, ...)",
+        default: true
+    },
+    fixArticles: {
+        type: OptionType.BOOLEAN,
+        description: "Fix a/an (a apple -> an apple)",
+        default: true
+    },
+    fixRepeats: {
+        type: OptionType.BOOLEAN,
+        description: "Remove accidental repeated words (the the -> the)",
+        default: true
+    },
+    fixSpacing: {
+        type: OptionType.BOOLEAN,
+        description: "Collapse double spaces and add a space after commas (hello,world -> hello, world)",
+        default: true
+    },
+    properNouns: {
+        type: OptionType.BOOLEAN,
+        description: "Capitalize days, months and languages (monday -> Monday)",
+        default: true
+    },
+    commas: {
+        type: OptionType.BOOLEAN,
+        description: "Experimental: add commas after intro words (However, ...) and before \"but\"",
+        default: false
+    },
+    alwaysCaps: {
+        type: OptionType.STRING,
+        description: "Words that should ALWAYS be ALL CAPS (comma separated)",
+        default: DEFAULT_ALWAYS_CAPS
+    },
+    customWords: {
+        type: OptionType.STRING,
+        description: "Words that should ALWAYS be written a certain way. Format: typed=Result, comma separated",
+        default: DEFAULT_CUSTOM_WORDS
+    },
+    abbreviationList: {
+        type: OptionType.STRING,
+        description: "Abbreviations to expand when the [BTW] button is on. Format: abbr=full text, comma separated",
+        default: DEFAULT_ABBREVIATIONS
+    },
+    ignorePrefixes: {
+        type: OptionType.STRING,
+        description: "Messages starting with one of these (comma separated) are left alone, e.g. bot commands",
+        default: "!,?,$,%,;,/,."
+    },
+    debug: {
+        type: OptionType.BOOLEAN,
+        description: "Log what Sulphur's Grammar Fixer does to each message in the console (Ctrl+Shift+I)",
+        default: false
+    }
+});
+
+// ---------- word lists ----------
+
+const CONTRACTIONS: Record<string, string> = {
+    dont: "don't", doesnt: "doesn't", didnt: "didn't", cant: "can't", wont: "won't",
+    isnt: "isn't", arent: "aren't", wasnt: "wasn't", werent: "weren't",
+    hasnt: "hasn't", havent: "haven't", hadnt: "hadn't",
+    wouldnt: "wouldn't", couldnt: "couldn't", shouldnt: "shouldn't", mustnt: "mustn't",
+    wouldve: "would've", couldve: "could've", shouldve: "should've", mightve: "might've",
+    im: "I'm", ive: "I've",
+    youre: "you're", youve: "you've", youll: "you'll", youd: "you'd",
+    theyre: "they're", theyve: "they've", theyll: "they'll", theyd: "they'd",
+    weve: "we've", hes: "he's", shes: "she's", itll: "it'll",
+    thats: "that's", whats: "what's", heres: "here's", theres: "there's",
+    wheres: "where's", whos: "who's", hows: "how's",
+    aint: "ain't", yall: "y'all"
+};
+
+const TYPOS: Record<string, string> = {
+    teh: "the", hte: "the", adn: "and", taht: "that", waht: "what", jsut: "just",
+    abotu: "about", yuo: "you", thsi: "this", wich: "which", whihc: "which",
+    thier: "their", becuase: "because", becasue: "because", beleive: "believe",
+    recieve: "receive", recieved: "received", recieving: "receiving",
+    definately: "definitely", definitly: "definitely", seperate: "separate",
+    seperately: "separately", occured: "occurred", occurence: "occurrence",
+    untill: "until", wierd: "weird", alot: "a lot", goverment: "government",
+    tommorow: "tomorrow", tomorow: "tomorrow", accomodate: "accommodate",
+    neccessary: "necessary", necesary: "necessary", existance: "existence",
+    freind: "friend", freinds: "friends", publically: "publicly", realy: "really",
+    rember: "remember", remeber: "remember", enviroment: "environment",
+    embarass: "embarrass", greatful: "grateful", happend: "happened",
+    independant: "independent", knowlege: "knowledge", noticable: "noticeable",
+    oppurtunity: "opportunity", persistant: "persistent", priviledge: "privilege",
+    refered: "referred", succesful: "successful", sucess: "success",
+    suprise: "surprise", truely: "truly", writting: "writing"
+};
+
+const NO_PERIOD_WORDS = new Set([
+    "lol", "lmao", "lmfao", "rofl", "xd", "haha", "hahaha", "hehe", "kek", "omg", "wtf", "idk", "ty", "thx", "gg", "brb"
+]);
+
+const INTRO_WORDS = [
+    "however", "anyway", "honestly", "actually", "basically", "obviously",
+    "unfortunately", "luckily", "meanwhile", "personally", "hey", "hi", "hello"
+];
+
+const QUESTION = new RegExp(
+    "^(?:" + [
+        "(?:what|why|how|who|where)\\s+(?:is|are|was|were|do|does|did|can|could|will|would|should|about|happened|else|much|many|long|old|come)\\b",
+        "(?:what's|who's|where's|how's)\\b",
+        "(?:do|does|did|can|could|are|is|was|were|will|would|should)\\s+(?:you|u|i|we|they|he|she|it|this|that|there|anyone|anybody|everyone|someone|these|those|my|your|the)\\b"
+    ].join("|") + ")",
+    "i"
+);
+
+const PROPER_NOUNS = /(?<![\w'’./&@#-])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|april|june|july|august|september|october|november|december|english|spanish|french|german|dutch|italian|japanese|chinese|korean|russian|portuguese|arabic)(?![\w'’/&-]|\.\w)/g;
+
+const REPEATS = /(?<![\w'’])(the|a|an|and|to|of|in|is|it|for|on|with|as|at|be|this|my|you|are|was|we|but|or|if)[ \t]+\1(?![\w'’])/gi;
+
+const A_BEFORE_VOWEL = /^(uni|use|usa|uti|eu|one|once|ubiq|ufo|ura)/i;
+const AN_BEFORE_CONSONANT = /^(hour|honest|honou?r|heir)/i;
+const ARTICLE_SKIP = new Set(["is", "are", "was", "were", "and", "or", "in", "on", "at", "as", "it", "if", "to", "of", "a", "an"]);
+
+// ---------- helpers ----------
+
+const BEFORE = "(?<![\\w'’./&@#-])";
+const AFTER = "(?![\\w'’/&-]|\\.\\w)";
+
+function escapeRegex(s: string) {
+    return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function buildWordRegex(keys: string[]) {
+    return new RegExp(`(?<![\\w'’])(${keys.join("|")})(?![\\w'’])`, "gi");
+}
+
+const CONTRACTION_RE = buildWordRegex(Object.keys(CONTRACTIONS));
+const TYPO_RE = buildWordRegex(Object.keys(TYPOS));
+
+function parsePairs(src: string): Map<string, string> {
+    const map = new Map<string, string>();
+    for (const part of src.split(",")) {
+        const i = part.indexOf("=");
+        if (i < 1) continue;
+        const key = part.slice(0, i).trim().toLowerCase();
+        const value = part.slice(i + 1).trim();
+        if (key && value) map.set(key, value);
+    }
+    return map;
+}
+
+function parseList(src: string): string[] {
+    return src.split(",").map(w => w.trim().toLowerCase()).filter(Boolean);
+}
+
+function pairRegex(keys: string[]) {
+    const sorted = [...keys].sort((a, b) => b.length - a.length).map(escapeRegex);
+    return new RegExp(`${BEFORE}(${sorted.join("|")})${AFTER}`, "gi");
+}
+
+function matchCase(src: string, repl: string) {
+    if (repl.startsWith("I'")) {
+        return src.length > 1 && src === src.toUpperCase() ? src : repl;
+    }
+    if (src.length > 1 && src === src.toUpperCase()) return repl.toUpperCase();
+    if (src[0] !== src[0].toLowerCase()) return repl[0].toUpperCase() + repl.slice(1);
+    return repl;
+}
+
+function capitalizeWord(pre: string, word: string) {
+    if (/\p{Lu}/u.test(word.slice(1))) return pre + word; // iPhone, eBay, camelCase
+    return pre + word[0].toUpperCase() + word.slice(1);
+}
+
+// Things we must never modify. They are swapped for placeholders while processing.
+const PROTECTED = new RegExp(
+    [
+        "```[\\s\\S]*?```",
+        "`[^`\\n]+`",
+        "(?:https?:\\/\\/|www\\.)\\S+",
+        "<[^<>\\s]+>",
+        "@\\w+",
+        ":\\w{2,}:"
+    ].join("|"),
+    "g"
+);
+
+// ---------- processing ----------
+
+function expandAbbreviations(text: string): string {
+    let map = parsePairs(settings.store.abbreviationList ?? "");
+    // If the saved list is empty or broken, fall back to the built-in list
+    if (!map.size) map = parsePairs(DEFAULT_ABBREVIATIONS);
+    return text.replace(pairRegex([...map.keys()]), m => {
+        // two-letter ALL CAPS is probably a real acronym (MB, PM), leave it alone
+        if (m.length === 2 && m === m.toUpperCase()) return m;
+        return matchCase(m, map.get(m.toLowerCase()) ?? m);
+    });
+}
+
+function fixWords(text: string): string {
+    const s = settings.store;
+
+    if (s.fixSpacing) {
+        text = text.replace(/(\S)[ \t]{2,}/g, "$1 ");
+        text = text.replace(/,(?=\p{L})/gu, ", ");
+    }
+
+    // User's own spellings (exact result) and always-caps words
+    const custom = parsePairs(s.customWords);
+    if (custom.size) {
+        text = text.replace(pairRegex([...custom.keys()]), m => custom.get(m.toLowerCase()) ?? m);
+    }
+    const caps = parseList(s.alwaysCaps);
+    if (caps.length) {
+        text = text.replace(pairRegex(caps), m => m.toUpperCase());
+    }
+
+    if (s.typos) {
+        text = text.replace(TYPO_RE, m => matchCase(m, TYPOS[m.toLowerCase()]));
+    }
+    if (s.contractions) {
+        text = text.replace(CONTRACTION_RE, m => matchCase(m, CONTRACTIONS[m.toLowerCase()]));
+    }
+    if (s.fixI) {
+        text = text.replace(/(?<![\w.'’-])i(?![\w-]|\.\w)/g, "I");
+    }
+    if (s.fixRepeats) {
+        text = text.replace(REPEATS, "$1");
+    }
+    if (s.fixArticles) {
+        text = text.replace(
+            /(?<![\w'’./-])(a|an)([ \t]+)(\p{L}[\p{L}'’]+)/giu,
+            (m, art: string, ws: string, word: string) => {
+                if (art !== art.toLowerCase() && art !== art[0].toUpperCase() + art.slice(1).toLowerCase()) return m; // "AN"
+                if (word !== word.toLowerCase()) return m;
+                if (ARTICLE_SKIP.has(word)) return m;
+                const needsAn = AN_BEFORE_CONSONANT.test(word) || (/^[aeiou]/i.test(word) && !A_BEFORE_VOWEL.test(word));
+                const lower = art.toLowerCase();
+                if (needsAn && lower === "a") return (art === "A" ? "An" : "an") + ws + word;
+                if (!needsAn && lower === "an") return (art === "An" ? "A" : "a") + ws + word;
+                return m;
+            }
+        );
+    }
+    if (s.properNouns) {
+        text = text.replace(PROPER_NOUNS, m => m[0].toUpperCase() + m.slice(1));
+    }
+    if (s.commas) {
+        const intro = new RegExp(`(^|[.!?]\\s+|\\n)(${INTRO_WORDS.join("|")})(\\s+)(?=\\p{L})`, "giu");
+        text = text.replace(intro, "$1$2,$3");
+        text = text.replace(
+            /(?<!\b(?:nothing|anything|everything|all|anyone|everyone|nobody|none|not only)\s)(\p{L}[\p{L}\p{N}'’]*(?:[ \t]+[\p{L}\p{N}'’]+){2,}) but (?!also)(?=\p{L})/giu,
+            "$1, but "
+        );
+    }
+    return text;
+}
+
+const ABBREVIATION = /(?:^|[\s(])(?:e\.g|i\.e|vs|dr|mr|mrs|ms|st)$/i;
+
+function fixLine(line: string): string {
+    const s = settings.store;
+
+    // Keep list / quote / heading markers out of the way
+    const prefix = line.match(/^\s*(?:(?:>\s?|#{1,3}\s|[-*]\s|\d+[.)]\s)\s*)*/)![0];
+    let body = line.slice(prefix.length);
+    const trailing = body.match(/\s*$/)![0];
+    body = body.slice(0, body.length - trailing.length);
+    if (!body) return line;
+
+    if (s.capitalize) {
+        body = body.replace(/^([*_~|"'(\[]*)(\p{Ll}[\p{L}\p{N}'’]*)/u, (_m, pre, word) => capitalizeWord(pre, word));
+        body = body.replace(
+            /([.!?]["')\]*_~|]*\s+)([*_~|"'(\[]*)(\p{Ll}[\p{L}\p{N}'’]*)/gu,
+            (m, end, pre, word, offset: number, str: string) => {
+                if (end[0] === "." && str[offset - 1] === ".") return m;
+                if (end[0] === "." && ABBREVIATION.test(str.slice(0, offset))) return m;
+                return end + capitalizeWord(pre, word);
+            }
+        );
+    }
+
+    if (s.addPeriod || s.allCapsExclaim || s.guessQuestions) {
+        const m = body.match(/^([\s\S]*?)([*_~|"')\]]*)$/)!;
+        const core = m[1];
+        const tail = m[2];
+        const last = core[core.length - 1];
+
+        if (last && /[\p{L}\p{N}]/u.test(last)) {
+            const lastWord = (core.match(/[\p{L}\p{N}']+$/u)?.[0] ?? "").toLowerCase();
+            if (!NO_PERIOD_WORDS.has(lastWord)) {
+                const lastSentence = core.split(/[.!?]\s+/).pop() ?? core;
+                const plain = lastSentence.replace(/^[*_~|"'(\[\s]+/, "");
+                const letters = lastSentence.match(/\p{L}/gu) ?? [];
+                let allCaps = letters.length >= 3 && lastSentence === lastSentence.toUpperCase();
+                if (allCaps) {
+                    const words = plain.split(/\s+/).filter(Boolean);
+                    const only = words.length === 1 ? words[0].replace(/[^\p{L}\p{N}]/gu, "").toLowerCase() : "";
+                    if (only && parseList(s.alwaysCaps).includes(only)) allCaps = false;
+                }
+
+                let punct = "";
+                if (s.guessQuestions && QUESTION.test(plain)) punct = "?";
+                else if (allCaps && s.allCapsExclaim) punct = "!";
+                else if (s.addPeriod) punct = ".";
+
+                body = /[)\]]/.test(tail) ? core + tail + punct : core + punct + tail;
+            }
+        }
+    }
+
+    return prefix + body + trailing;
+}
+
+function polish(input: string): string {
+    const s = settings.store;
+    if (s.debug) {
+        console.log("[Sulphur's Grammar Fixer] message received", {
+            input, grammar: s.grammarEnabled, abbreviations: s.abbreviationsEnabled
+        });
+    }
+    if (!s.grammarEnabled && !s.abbreviationsEnabled) return input;
+
+    const prefixes = s.ignorePrefixes.split(",").map(p => p.trim()).filter(Boolean);
+    const trimmed = input.trimStart();
+    if (prefixes.some(p => trimmed.startsWith(p))) return input;
+
+    const stash: string[] = [];
+    let text = input.replace(PROTECTED, m => `\u0001${stash.push(m) - 1}\u0002`);
+
+    if (s.abbreviationsEnabled) text = expandAbbreviations(text);
+    if (s.grammarEnabled) {
+        text = fixWords(text);
+        text = text.split("\n").map(fixLine).join("\n");
+    }
+
+    const result = text.replace(/\u0001(\d+)\u0002/g, (_m, i) => stash[+i]);
+    if (s.debug) console.log("[Sulphur's Grammar Fixer] result", { input, result });
+    return result;
+}
+
+// ---------- effects: animation + sound ----------
+
+const FX_STYLE = `
+.ap-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;}
+.ap-icon{display:inline-flex;transform-origin:center;}
+.ap-on{animation:ap-pop-on .75s cubic-bezier(.2,1.3,.4,1);}
+.ap-off{animation:ap-pop-off .55s ease;}
+@keyframes ap-pop-on{
+  0%{transform:scale(1) rotate(0);filter:none}
+  25%{transform:scale(1.7) rotate(-25deg);filter:drop-shadow(0 0 8px var(--ap-color)) brightness(1.7)}
+  65%{transform:scale(.88) rotate(380deg);filter:drop-shadow(0 0 5px var(--ap-color)) brightness(1.3)}
+  100%{transform:scale(1) rotate(360deg);filter:none}
+}
+@keyframes ap-pop-off{
+  0%{transform:scale(1) translateX(0)}
+  15%{transform:scale(.75) translateX(-4px)}
+  30%{transform:scale(.75) translateX(4px)}
+  45%{transform:scale(.8) translateX(-3px)}
+  60%{transform:scale(.85) translateX(3px)}
+  100%{transform:scale(1) translateX(0)}
+}
+.ap-fx{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;z-index:100;}
+.ap-ring{position:absolute;left:-12px;top:-12px;width:20px;height:20px;border:2px solid;border-radius:50%;animation:ap-ring .65s ease-out forwards;}
+@keyframes ap-ring{from{transform:scale(.4);opacity:1}to{transform:scale(3);opacity:0}}
+.ap-particle{position:absolute;left:0;top:0;border-radius:50%;animation:ap-fly .7s cubic-bezier(.1,.7,.3,1) forwards;}
+@keyframes ap-fly{
+  0%{transform:translate(0,0) scale(1.2);opacity:1}
+  100%{transform:translate(var(--dx),var(--dy)) scale(0);opacity:0}
+}
+.ap-label{position:absolute;left:0;top:-16px;font:800 11px sans-serif;white-space:nowrap;animation:ap-rise .95s ease-out forwards;text-shadow:0 0 6px currentColor;}
+@keyframes ap-rise{
+  0%{transform:translate(-50%,8px) scale(.4);opacity:0}
+  25%{transform:translate(-50%,-4px) scale(1.25);opacity:1}
+  100%{transform:translate(-50%,-30px) scale(1);opacity:0}
+}
+@media (prefers-reduced-motion:reduce){
+  .ap-on,.ap-off,.ap-ring,.ap-particle,.ap-label{animation-duration:.01s}
+}
+
+.ap-tune{animation:ap-tune .55s cubic-bezier(.2,1.3,.4,1);}
+@keyframes ap-tune{
+  0%{transform:scale(1) rotate(0)}
+  30%{transform:scale(1.55) rotate(-35deg);filter:drop-shadow(0 0 7px var(--ap-color)) brightness(1.5)}
+  70%{transform:scale(.92) rotate(12deg)}
+  100%{transform:scale(1) rotate(0);filter:none}
+}
+.apm{display:flex;min-height:430px;max-height:68vh;margin:0 -16px;color:#dbdee1;}
+.apm-tabs{width:176px;flex-shrink:0;padding:12px 8px;display:flex;flex-direction:column;gap:2px;background:#2b2d31;}
+.apm-tab{border:0;background:transparent;text-align:left;padding:9px 12px;border-radius:6px;cursor:pointer;font-size:14px;font-weight:600;color:#b5bac1;transition:background .15s,color .15s,transform .18s cubic-bezier(.3,1.4,.5,1);}
+.apm-tab:hover{background:#35373c;color:#dbdee1;transform:translateX(4px);}
+.apm-tab.on{background:#404249;color:#f2f3f5;transform:translateX(4px);}
+.apm-body{flex:1;overflow-y:auto;color-scheme:dark;padding:6px 22px 22px;animation:apm-in .3s cubic-bezier(.2,.9,.3,1);}
+@keyframes apm-in{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+.apm-h{font-size:18px;font-weight:700;color:#f2f3f5;margin:16px 0 2px;}
+.apm-sub{font-size:13px;color:#b5bac1;margin-bottom:8px;}
+.apm-row{display:flex;align-items:center;gap:16px;padding:13px 0;border-bottom:1px solid #3f4147;}
+.apm-rt{flex:1;min-width:0;}
+.apm-title{font-weight:600;font-size:15px;color:#f2f3f5;}
+.apm-title,.apm-desc,.apm-sub,.apm-h,.apm-name,.apm-txt{-webkit-font-smoothing:antialiased;}
+.apm-desc{font-size:12.5px;color:#b5bac1;margin-top:2px;}
+.apm-swwrap{position:relative;display:inline-flex;flex-shrink:0;}
+.apm-sw{position:relative;width:46px;height:26px;border-radius:13px;border:0;padding:0;cursor:pointer;background:#80848e;transition:background .25s;}
+.apm-sw.on{background:#23a55a;}
+.apm-sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .3s cubic-bezier(.3,1.6,.5,1),width .12s;}
+.apm-sw.on::after{transform:translateX(20px);}
+.apm-sw:active::after{width:25px;}
+.apm-sw.on:active::after{transform:translateX(15px);}
+.apm-ta{width:100%;box-sizing:border-box;background:#191919;color:#ffffff;caret-color:#ffffff;color-scheme:dark;scrollbar-color:#555 #191919;border:1px solid #2c2c2c;border-radius:8px;padding:10px 12px;font:13px/1.55 Consolas,'Cascadia Mono',monospace;resize:vertical;outline:none;transition:box-shadow .15s,border-color .15s;}
+.apm-ta::placeholder{color:#8d9199;}
+.apm-ta::selection{background:#5865f2;color:#fff;}
+.apm-ta:focus{border-color:#5865f2;box-shadow:0 0 0 2px rgba(88,101,242,.45);}
+.apm-btn{border:0;border-radius:6px;padding:8px 16px;font-weight:600;font-size:14px;cursor:pointer;color:#fff;background:#5865f2;transition:transform .15s,filter .15s,box-shadow .2s;}
+.apm-btn:hover{filter:brightness(1.12);transform:translateY(-2px);box-shadow:0 6px 14px rgba(0,0,0,.25);}
+.apm-btn:active{transform:scale(.95);}
+.apm-btn.grey{background:#4e5058;}
+.apm-btns{display:flex;gap:10px;margin-top:14px;}
+.apd-icon{width:38px;height:38px;border:0;border-radius:8px;background:#5865f2;color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:transform .18s cubic-bezier(.3,1.4,.5,1),filter .15s,box-shadow .2s;}
+.apd-icon:hover{filter:brightness(1.15);transform:translateY(-2px) scale(1.06);box-shadow:0 6px 14px rgba(0,0,0,.3);}
+.apd-icon:active{transform:scale(.92);}
+.apd{padding:6px 2px 4px;color:#dbdee1;}
+.apd-top{display:flex;align-items:center;gap:14px;margin-bottom:14px;}
+.apd-logo{width:56px;height:56px;border-radius:14px;background:#5865f2;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.apd-text{font-size:15px;line-height:1.4;color:#dbdee1;}
+.apd-join{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:0;border-radius:6px;padding:12px 16px;background:#5865f2;color:#fff;font-size:16px;font-weight:700;cursor:pointer;transition:transform .15s,filter .15s,box-shadow .2s;}
+.apd-join:hover{filter:brightness(1.12);transform:translateY(-2px);box-shadow:0 6px 14px rgba(0,0,0,.3);}
+.apd-join:active{transform:scale(.97);}
+.apd-check{display:flex;align-items:center;gap:10px;margin:16px 0 4px;font-size:14px;color:#dbdee1;cursor:pointer;user-select:none;}
+.apd-check input{width:18px;height:18px;accent-color:#5865f2;cursor:pointer;margin:0;}
+.apd-foot{display:flex;justify-content:flex-end;gap:10px;margin-top:18px;}
+.apm-range{width:100%;accent-color:#5865f2;}
+.apm-msg{display:flex;gap:12px;padding:8px 0;animation:apm-in .35s cubic-bezier(.2,.9,.3,1);}
+.apm-av{width:36px;height:36px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;}
+.apm-name{font-weight:600;color:#f2f3f5;font-size:14px;}
+.apm-txt{color:#dbdee1;font-size:15px;white-space:pre-wrap;word-break:break-word;}
+.ap-trig{position:relative;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;margin:0 2px;border:0;padding:0;background:transparent;color:#b5bac1;cursor:pointer;border-radius:6px;transition:color .15s;}
+.ap-trig:hover,.ap-trig.open{color:#f2f3f5;}
+.ap-trig-icon{display:inline-flex;transition:transform .42s cubic-bezier(.34,1.56,.64,1);}
+.ap-trig.open .ap-trig-icon{transform:scale(1.14) rotate(-9deg);}
+.ap-spark{transition:fill .3s;transform-origin:19px 6.5px;}
+.ap-trig.open .ap-spark{animation:ap-twinkle .9s ease-in-out infinite;}
+@keyframes ap-twinkle{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.35) rotate(45deg)}}
+.ap-pop{position:fixed;z-index:1000;transform:translateX(-50%);padding-bottom:10px;pointer-events:none;color:#b5bac1;--ap-knock:#1e1f22;}
+.ap-pop.open{pointer-events:auto;}
+.ap-pop-in{display:flex;gap:2px;padding:4px 6px;border-radius:14px;background:#1e1f22;border:1px solid #3a3c43;box-shadow:0 10px 28px rgba(0,0,0,.45);transform-origin:50% 100%;opacity:0;transform:translateY(14px) scale(.55);transition:opacity .18s ease,transform .22s cubic-bezier(.4,0,.8,.6);}
+.ap-pop.open .ap-pop-in{opacity:1;transform:none;transition:opacity .2s ease,transform .42s cubic-bezier(.34,1.56,.64,1);}
+.ap-pop-item{display:flex;opacity:0;transform:translateY(18px) scale(.25);transition:transform .18s ease-in,opacity .15s ease;transition-delay:calc((2 - var(--i)) * 22ms);}
+.ap-pop.open .ap-pop-item{opacity:1;transform:none;transition:transform .5s cubic-bezier(.34,1.7,.55,1),opacity .22s ease;transition-delay:calc(var(--i) * 55ms + 50ms);}
+@media (prefers-reduced-motion:reduce){.ap-tune,.apm-body,.apm-msg{animation-duration:.01s}.ap-pop-in,.ap-pop-item,.ap-trig-icon{transition-duration:.01s!important;transition-delay:0s!important}}
+`;
+
+const FX_COLORS = {
+    grammar: ["#43e6a0", "#4dd0ff", "#ffe066", "#ffffff"],
+    abbr: ["#c77dff", "#ff6bd6", "#ffd166", "#ffffff"],
+    tune: ["#5865f2", "#00b0f4", "#ffd166", "#ffffff"],
+    off: ["#f04747", "#b9bbbe", "#7a7d85"]
+};
+
+const PARTICLES = Array.from({ length: 14 }, (_, i) => {
+    const angle = (i / 14) * Math.PI * 2 + (i % 2 ? 0.22 : 0);
+    const dist = 22 + (i % 3) * 8;
+    return {
+        dx: Math.round(Math.cos(angle) * dist),
+        dy: Math.round(Math.sin(angle) * dist),
+        size: 3 + (i % 3),
+        delay: (i % 4) * 0.025
+    };
+});
+
+let audioCtx: AudioContext | null = null;
+
+function getAudio(): AudioContext | null {
+    try {
+        if (!audioCtx) {
+            const Ctor = window.AudioContext ?? (window as any).webkitAudioContext;
+            if (!Ctor) return null;
+            audioCtx = new Ctor();
+        }
+        if (audioCtx.state === "suspended") void audioCtx.resume();
+        return audioCtx;
+    } catch {
+        return null;
+    }
+}
+
+function tone(
+    ctx: AudioContext,
+    o: { freq: number; endFreq?: number; start: number; dur: number; type: OscillatorType; gain: number; }
+) {
+    if (o.gain <= 0.0001) return;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = o.type;
+    osc.frequency.setValueAtTime(o.freq, o.start);
+    if (o.endFreq) osc.frequency.exponentialRampToValueAtTime(o.endFreq, o.start + o.dur);
+    g.gain.setValueAtTime(0.0001, o.start);
+    g.gain.exponentialRampToValueAtTime(o.gain, o.start + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, o.start + o.dur);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(o.start);
+    osc.stop(o.start + o.dur + 0.05);
+}
+
+function playSound(on: boolean, variant: "grammar" | "abbr") {
+    try {
+        const ctx = getAudio();
+        if (!ctx) return;
+        const vol = Math.max(0, Math.min(100, settings.store.volume ?? 60)) / 100;
+        const t = ctx.currentTime + 0.01;
+
+        if (on) {
+            // rising sparkle arpeggio, a different scale per button
+            const notes = variant === "grammar"
+                ? [523.25, 659.25, 783.99, 1046.5]
+                : [440, 554.37, 659.25, 880, 1108.73];
+            const type: OscillatorType = variant === "grammar" ? "triangle" : "square";
+            notes.forEach((f, i) =>
+                tone(ctx, { freq: f, start: t + i * 0.065, dur: 0.22, type, gain: (variant === "grammar" ? 0.16 : 0.07) * vol })
+            );
+            tone(ctx, { freq: 2093, endFreq: 3520, start: t + 0.18, dur: 0.4, type: "sine", gain: 0.06 * vol });
+            tone(ctx, { freq: 130, endFreq: 260, start: t, dur: 0.12, type: "sine", gain: 0.18 * vol });
+        } else {
+            // falling power-down
+            tone(ctx, { freq: 700, endFreq: 160, start: t, dur: 0.3, type: "sawtooth", gain: 0.08 * vol });
+            tone(ctx, { freq: 110, endFreq: 50, start: t, dur: 0.22, type: "sine", gain: 0.2 * vol });
+        }
+    } catch (e) {
+        console.error("[Sulphur's Grammar Fixer] sound failed", e);
+    }
+}
+
+// short feedback for switches inside the settings window
+function playBlip(on: boolean) {
+    try {
+        const ctx = getAudio();
+        if (!ctx) return;
+        const vol = Math.max(0, Math.min(100, settings.store.volume ?? 60)) / 100;
+        const t = ctx.currentTime + 0.01;
+        if (on) {
+            tone(ctx, { freq: 660, start: t, dur: 0.11, type: "triangle", gain: 0.14 * vol });
+            tone(ctx, { freq: 990, start: t + 0.06, dur: 0.16, type: "triangle", gain: 0.14 * vol });
+            tone(ctx, { freq: 2200, endFreq: 3000, start: t + 0.08, dur: 0.18, type: "sine", gain: 0.04 * vol });
+        } else {
+            tone(ctx, { freq: 520, endFreq: 260, start: t, dur: 0.17, type: "triangle", gain: 0.13 * vol });
+        }
+    } catch { /* ignore */ }
+}
+
+// soft little pops when the hover menu opens / closes
+function playPop(open: boolean) {
+    try {
+        const ctx = getAudio();
+        if (!ctx) return;
+        const vol = Math.max(0, Math.min(100, settings.store.volume ?? 60)) / 100;
+        const t = ctx.currentTime + 0.01;
+        if (open) {
+            [587.33, 739.99, 880].forEach((f, i) =>
+                tone(ctx, { freq: f, start: t + 0.05 * i + 0.04, dur: 0.16, type: "sine", gain: 0.075 * vol }));
+            tone(ctx, { freq: 1760, endFreq: 2349, start: t + 0.12, dur: 0.22, type: "sine", gain: 0.02 * vol });
+            tone(ctx, { freq: 120, endFreq: 200, start: t, dur: 0.1, type: "sine", gain: 0.08 * vol });
+        } else {
+            tone(ctx, { freq: 740, endFreq: 440, start: t, dur: 0.17, type: "sine", gain: 0.05 * vol });
+        }
+    } catch { /* ignore */ }
+}
+
+// the customize button
+function playClick() {
+    try {
+        const ctx = getAudio();
+        if (!ctx) return;
+        const vol = Math.max(0, Math.min(100, settings.store.volume ?? 60)) / 100;
+        const t = ctx.currentTime + 0.01;
+        tone(ctx, { freq: 784, start: t, dur: 0.09, type: "triangle", gain: 0.15 * vol });
+        tone(ctx, { freq: 1175, start: t + 0.05, dur: 0.12, type: "triangle", gain: 0.15 * vol });
+        tone(ctx, { freq: 1760, endFreq: 2637, start: t + 0.08, dur: 0.22, type: "sine", gain: 0.05 * vol });
+        tone(ctx, { freq: 150, endFreq: 230, start: t, dur: 0.1, type: "sine", gain: 0.16 * vol });
+    } catch { /* ignore */ }
+}
+
+// ---------- chat bar buttons ----------
+
+function GrammarIcon({ enabled = true, className }: { enabled?: boolean; className?: string; }) {
+    return (
+        <svg width="24" height="24" viewBox="0 0 24 24" className={className} aria-hidden="true">
+            <text x="12" y="17" textAnchor="middle" fontSize="15" fontWeight="700" fontFamily="sans-serif" fill="currentColor">Aa</text>
+            {!enabled && <line x1="3" y1="21" x2="21" y2="3" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />}
+        </svg>
+    );
+}
+
+function AbbreviationIcon({ enabled = true, className }: { enabled?: boolean; className?: string; }) {
+    return (
+        <svg width="24" height="24" viewBox="0 0 24 24" className={className} aria-hidden="true">
+            <text x="12" y="16" textAnchor="middle" fontSize="9.5" fontWeight="800" fontFamily="sans-serif" fill="currentColor">BTW</text>
+            {!enabled && <line x1="3" y1="21" x2="21" y2="3" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />}
+        </svg>
+    );
+}
+
+type Variant = "grammar" | "abbr" | "tune";
+type Burst = { id: number; on: boolean; };
+
+function TuneIcon({ className }: { className?: string; }) {
+    return (
+        <svg width="24" height="24" viewBox="0 0 24 24" className={className} aria-hidden="true">
+            <g stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <line x1="4" y1="7" x2="20" y2="7" />
+                <line x1="4" y1="12" x2="20" y2="12" />
+                <line x1="4" y1="17" x2="20" y2="17" />
+            </g>
+            <g fill="currentColor" stroke="var(--ap-knock, #2b2d31)" strokeWidth="1.5">
+                <circle cx="9" cy="7" r="2.6" />
+                <circle cx="16" cy="12" r="2.6" />
+                <circle cx="11" cy="17" r="2.6" />
+            </g>
+        </svg>
+    );
+}
+
+function useBurst() {
+    const [burst, setBurst] = useState<Burst | null>(null);
+    const fire = (on: boolean) => {
+        if (!settings.store.effects) return;
+        const id = Date.now() + Math.random();
+        setBurst({ id, on });
+        setTimeout(() => setBurst(b => (b && b.id === id ? null : b)), 1000);
+    };
+    return [burst, fire] as const;
+}
+
+// ring + sparks + floating ON/OFF label, centred on the nearest positioned parent
+function BurstLayer({ burst, variant, showLabel = true }: { burst: Burst | null; variant: Variant; showLabel?: boolean; }) {
+    if (!burst) return null;
+    const colors = burst.on ? FX_COLORS[variant] : FX_COLORS.off;
+    const accent = colors[0];
+    return (
+        <span className="ap-fx" key={`fx-${burst.id}`} aria-hidden="true">
+            <span className="ap-ring" style={{ borderColor: accent }} />
+            {showLabel && <span className="ap-label" style={{ color: accent }}>{burst.on ? "ON" : "OFF"}</span>}
+            {PARTICLES.slice(0, burst.on ? 14 : 6).map((p, i) => (
+                <span
+                    key={i}
+                    className="ap-particle"
+                    style={{
+                        width: p.size,
+                        height: p.size,
+                        marginLeft: -p.size / 2,
+                        marginTop: -p.size / 2,
+                        background: colors[i % colors.length],
+                        animationDelay: `${p.delay}s`,
+                        "--dx": `${p.dx}px`,
+                        "--dy": `${p.dy}px`
+                    } as any}
+                />
+            ))}
+        </span>
+    );
+}
+
+function FxButton({ enabled, tooltip, onToggle, variant, children }: {
+    enabled: boolean;
+    tooltip: string;
+    onToggle: (next: boolean) => void;
+    variant: "grammar" | "abbr";
+    children: any;
+}) {
+    const [burst, fire] = useBurst();
+
+    const handleClick = () => {
+        const next = !enabled;
+        onToggle(next);
+        if (settings.store.sounds) playSound(next, variant);
+        fire(next);
+    };
+
+    const accent = (burst?.on === false ? FX_COLORS.off : FX_COLORS[variant])[0];
+
+    return (
+        <ChatBarButton tooltip={tooltip} onClick={handleClick}>
+            <span className="ap-wrap">
+                <span
+                    key={burst?.id ?? "idle"}
+                    className={burst ? (burst.on ? "ap-icon ap-on" : "ap-icon ap-off") : "ap-icon"}
+                    style={{ "--ap-color": accent } as any}
+                >
+                    {children}
+                </span>
+                <BurstLayer burst={burst} variant={variant} />
+            </span>
+        </ChatBarButton>
+    );
+}
+
+function TuneButton({ onOpen }: { onOpen?: () => void; }) {
+    const [burst, fire] = useBurst();
+
+    const handleClick = () => {
+        if (settings.store.sounds) playClick();
+        fire(true);
+        onOpen?.();
+        openModal(props => <SettingsModal modalProps={props} />);
+    };
+
+    return (
+        <ChatBarButton tooltip="Customize Sulphur's Grammar Fixer" onClick={handleClick}>
+            <span className="ap-wrap">
+                <span
+                    key={burst?.id ?? "idle"}
+                    className={burst ? "ap-icon ap-tune" : "ap-icon"}
+                    style={{ "--ap-color": FX_COLORS.tune[0] } as any}
+                >
+                    <TuneIcon />
+                </span>
+                <BurstLayer burst={burst} variant="tune" showLabel={false} />
+            </span>
+        </ChatBarButton>
+    );
+}
+
+// ---------- the three buttons, and the single icon that pops them out on hover ----------
+
+function GrammarBtn() {
+    const { grammarEnabled } = settings.use(["grammarEnabled"]);
+    return (
+        <FxButton
+            variant="grammar"
+            enabled={grammarEnabled}
+            tooltip={grammarEnabled ? "Auto grammar: ON (click to turn off)" : "Auto grammar: OFF (click to turn on)"}
+            onToggle={next => { settings.store.grammarEnabled = next; }}
+        >
+            <GrammarIcon enabled={grammarEnabled} />
+        </FxButton>
+    );
+}
+
+function AbbrBtn() {
+    const { abbreviationsEnabled } = settings.use(["abbreviationsEnabled"]);
+    return (
+        <FxButton
+            variant="abbr"
+            enabled={abbreviationsEnabled}
+            tooltip={abbreviationsEnabled ? "Expand abbreviations: ON (click to turn off)" : "Expand abbreviations: OFF (click to turn on)"}
+            onToggle={next => { settings.store.abbreviationsEnabled = next; }}
+        >
+            <AbbreviationIcon enabled={abbreviationsEnabled} />
+        </FxButton>
+    );
+}
+
+function MainIcon({ active }: { active: boolean; }) {
+    return (
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+            <text x="9" y="19" textAnchor="middle" fontSize="13.5" fontWeight="700" fontFamily="sans-serif" fill="currentColor">Aa</text>
+            <path
+                className="ap-spark"
+                d="M19 2.5l1.1 2.9 2.9 1.1-2.9 1.1L19 10.5l-1.1-2.9L15 6.5l2.9-1.1z"
+                fill={active ? "#43e6a0" : "#80848e"}
+            />
+        </svg>
+    );
+}
+
+function HoverMenu() {
+    const { grammarEnabled, abbreviationsEnabled } = settings.use(["grammarEnabled", "abbreviationsEnabled"]);
+    const trig = useRef<HTMLButtonElement>(null);
+    const [mounted, setMounted] = useState(false);
+    const [open, setOpen] = useState(false);
+    const [pos, setPos] = useState({ left: 0, bottom: 0 });
+    const isOpen = useRef(false);
+    const closeTimer = useRef<any>(0);
+    const hideTimer = useRef<any>(0);
+    const showTimer = useRef<any>(0);
+
+    useEffect(() => () => {
+        clearTimeout(closeTimer.current);
+        clearTimeout(hideTimer.current);
+        clearTimeout(showTimer.current);
+    }, []);
+
+    const show = () => {
+        clearTimeout(closeTimer.current);
+        clearTimeout(hideTimer.current);
+        if (isOpen.current) return;
+        isOpen.current = true;
+        const r = trig.current?.getBoundingClientRect();
+        if (r) setPos({ left: r.left + r.width / 2, bottom: window.innerHeight - r.top + 2 });
+        setMounted(true);
+        // one frame in the hidden state first, so the pop-out can animate
+        showTimer.current = setTimeout(() => setOpen(true), 24);
+        if (settings.store.sounds) playPop(true);
+    };
+
+    const hide = (delay = 170) => {
+        clearTimeout(closeTimer.current);
+        closeTimer.current = setTimeout(() => {
+            clearTimeout(showTimer.current);
+            if (isOpen.current && settings.store.sounds) playPop(false);
+            isOpen.current = false;
+            setOpen(false);
+            hideTimer.current = setTimeout(() => setMounted(false), 650);
+        }, delay);
+    };
+
+    return (
+        <>
+            <button
+                ref={trig}
+                type="button"
+                className={open ? "ap-trig open" : "ap-trig"}
+                aria-label="Sulphur's Grammar Fixer"
+                onMouseEnter={show}
+                onMouseLeave={() => hide()}
+            >
+                <span className="ap-trig-icon"><MainIcon active={grammarEnabled || abbreviationsEnabled} /></span>
+            </button>
+            {mounted && ReactDOM.createPortal(
+                <div
+                    className={open ? "ap-pop open" : "ap-pop"}
+                    style={{ left: pos.left, bottom: pos.bottom }}
+                    onMouseEnter={show}
+                    onMouseLeave={() => hide()}
+                >
+                    <div className="ap-pop-in">
+                        <div className="ap-pop-item" style={{ "--i": 0 } as any}><GrammarBtn /></div>
+                        <div className="ap-pop-item" style={{ "--i": 1 } as any}><AbbrBtn /></div>
+                        <div className="ap-pop-item" style={{ "--i": 2 } as any}><TuneButton onOpen={() => hide(0)} /></div>
+                    </div>
+                </div>,
+                document.body
+            )}
+        </>
+    );
+}
+
+// ---------- customize window ----------
+
+const ALL_KEYS = [
+    "grammarEnabled", "abbreviationsEnabled", "hoverMenu", "effects", "sounds", "volume",
+    "capitalize", "addPeriod", "allCapsExclaim", "guessQuestions", "contractions", "fixI", "typos",
+    "fixArticles", "fixRepeats", "fixSpacing", "properNouns", "commas",
+    "alwaysCaps", "customWords", "abbreviationList", "ignorePrefixes", "debug"
+];
+
+const TABS: [string, string][] = [
+    ["general", "General"],
+    ["grammar", "Grammar"],
+    ["abbreviations", "Abbreviations"],
+    ["words", "Words"],
+    ["preview", "Preview"],
+    ["advanced", "Advanced"]
+];
+
+const GRAMMAR_ROWS: [string, string, string][] = [
+    ["capitalize", "Capital letters", "The first letter of every sentence."],
+    ["addPeriod", "Add a full stop", "Ends a message with . when you left it off. Your own ? and ! are kept."],
+    ["guessQuestions", "Detect questions", "\"what is that\" or \"do you know\" end with ? instead of ."],
+    ["allCapsExclaim", "Shouting gets !", "A sentence in ALL CAPS ends with ! instead of ."],
+    ["contractions", "Contractions", "dont becomes don't, im becomes I'm, youre becomes you're."],
+    ["fixI", "Capital I", "A lone i becomes I (also in i'll, i've)."],
+    ["typos", "Common typos", "teh, recieve, definately and friends. Checked locally, nothing is sent anywhere."],
+    ["fixArticles", "a / an", "\"a apple\" becomes \"an apple\"."],
+    ["fixRepeats", "Repeated words", "\"the the\" becomes \"the\"."],
+    ["fixSpacing", "Spacing", "Removes double spaces and fixes \"hello,world\"."],
+    ["properNouns", "Days, months, languages", "monday becomes Monday, english becomes English."],
+    ["commas", "Commas (experimental)", "Adds commas after intro words (However, ...) and before \"but\"."]
+];
+
+function SwitchRow({ k, title, desc, variant = "grammar" }: { k: string; title: string; desc: string; variant?: Variant; }) {
+    const s = settings.use([k as any]) as any;
+    const on = !!s[k];
+    const [burst, fire] = useBurst();
+
+    const click = () => {
+        const next = !on;
+        (settings.store as any)[k] = next;
+        if (settings.store.sounds) playBlip(next);
+        fire(next);
+    };
+
+    return (
+        <div className="apm-row">
+            <div className="apm-rt">
+                <div className="apm-title">{title}</div>
+                <div className="apm-desc">{desc}</div>
+            </div>
+            <span className="apm-swwrap">
+                <button className={on ? "apm-sw on" : "apm-sw"} onClick={click} aria-label={title} aria-pressed={on} />
+                <BurstLayer burst={burst} variant={variant} />
+            </span>
+        </div>
+    );
+}
+
+// one entry per line in the window, stored comma separated like before
+const toLines = (v: string) => (v ?? "").split(",").join("\n");
+const fromLines = (v: string) => v.split(/\r?\n/).join(",");
+
+// ---------- Discord invite ----------
+
+function DiscordIcon({ size = 22 }: { size?: number; }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true">
+            <path d={DISCORD_PATH} />
+        </svg>
+    );
+}
+
+function openInvite() {
+    try {
+        const native = (window as any).VencordNative?.native;
+        if (native?.openExternal) { native.openExternal(DISCORD_INVITE); return; }
+    } catch { /* fall through */ }
+    window.open(DISCORD_INVITE, "_blank", "noopener");
+}
+
+let promptOpen = false;
+let promptTimer: any = null;
+
+function openDiscordPrompt() {
+    if (promptOpen) return;
+    promptOpen = true;
+    try {
+        openModal(props => (
+            <DiscordPromptModal modalProps={{ ...props, onClose: () => { promptOpen = false; props.onClose(); } }} />
+        ));
+    } catch (e) {
+        promptOpen = false;
+        throw e;
+    }
+}
+
+// wait for Discord to finish loading, then show the invite (every start unless "don't ask again")
+function schedulePrompt(tries = 0) {
+    clearTimeout(promptTimer);
+    promptTimer = setTimeout(() => {
+        if (settings.store.hideDiscordPrompt) return;
+        try { openDiscordPrompt(); } catch { if (tries < 10) schedulePrompt(tries + 1); }
+    }, tries === 0 ? 3500 : 2000);
+}
+
+function DiscordButton({ style }: { style?: any; }) {
+    return (
+        <button
+            className="apd-icon" style={style} title="Join the Discord" aria-label="Join the Discord"
+            onClick={() => { if (settings.store.sounds) playClick(); openDiscordPrompt(); }}
+        >
+            <DiscordIcon />
+        </button>
+    );
+}
+
+function DiscordSettingsButton() {
+    return (
+        <div style={{ display: "flex", alignItems: "center", margin: "4px 0 8px" }}>
+            <DiscordButton style={{ width: 38, height: 38, border: 0, borderRadius: 8, background: "#5865f2", cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 0 }} />
+        </div>
+    );
+}
+
+function DiscordPromptModal({ modalProps }: { modalProps: any; }) {
+    const [dontAsk, setDontAsk] = useState(!!settings.store.hideDiscordPrompt);
+
+    const understood = () => {
+        settings.store.hideDiscordPrompt = dontAsk; // only saved here, never on Cancel / X / Esc
+        modalProps.onClose();
+    };
+
+    return (
+        <ModalRoot {...modalProps} size={ModalSize.SMALL}>
+            <ModalHeader>
+                <span style={{ flex: 1, fontSize: 20, fontWeight: 700, color: "#f2f3f5" }}>Join the Discord</span>
+                <ModalCloseButton onClick={modalProps.onClose} />
+            </ModalHeader>
+            <ModalContent>
+                <div className="apd">
+                    <div className="apd-top">
+                        <div className="apd-logo"><DiscordIcon size={34} /></div>
+                        <div className="apd-text">Get updates, new features and fixes for Sulphur's Grammar Fixer.</div>
+                    </div>
+                    <button className="apd-join" onClick={() => { if (settings.store.sounds) playClick(); openInvite(); }}>
+                        <DiscordIcon size={22} /> Join the Discord
+                    </button>
+                    <label className="apd-check">
+                        <input type="checkbox" checked={dontAsk} onChange={e => setDontAsk(e.target.checked)} />
+                        Don't ask again
+                    </label>
+                    <div className="apd-foot">
+                        <button className="apm-btn grey" onClick={modalProps.onClose}>Cancel</button>
+                        <button className="apm-btn" onClick={understood}>Understood</button>
+                    </div>
+                </div>
+            </ModalContent>
+        </ModalRoot>
+    );
+}
+
+function SettingsModal({ modalProps }: { modalProps: any; }) {
+    const s = settings.use(ALL_KEYS as any) as any;
+    const [tab, setTab] = useState("general");
+    const [chat, setChat] = useState<{ raw: string; out: string; }[]>([]);
+    const [draft, setDraft] = useState("");
+    const st = settings.store as any;
+
+    const resetAll = () => {
+        const defs = (settings as any).def ?? {};
+        for (const k of ALL_KEYS) if (defs[k] && "default" in defs[k]) st[k] = defs[k].default;
+        if (st.sounds) playBlip(true);
+    };
+
+    const send = () => {
+        const raw = draft.trim();
+        if (!raw) return;
+        let out = raw;
+        try { out = polish(raw); } catch { /* keep raw */ }
+        setChat(c => [...c, { raw, out }]);
+        setDraft("");
+        if (st.sounds) playBlip(out !== raw);
+    };
+
+    let body: any = null;
+
+    if (tab === "general") {
+        body = (
+            <>
+                <div className="apm-h">General</div>
+                <div className="apm-sub">The same switches as the buttons in the chat bar, plus the effects.</div>
+                <SwitchRow k="grammarEnabled" title="Auto grammar" desc="Capital letters, full stops, don't / I'm, typos, a / an and more." />
+                <SwitchRow k="abbreviationsEnabled" variant="abbr" title="Expand abbreviations" desc="tbh becomes to be honest, u becomes you, and so on." />
+                <SwitchRow k="hoverMenu" variant="tune" title="Single hover icon" desc="One icon in the chat bar. Hover it and the buttons pop out. Off shows all three buttons." />
+                <SwitchRow k="effects" variant="tune" title="Button effects" desc="The ring, sparks and ON / OFF pop on every switch." />
+                <SwitchRow k="sounds" variant="tune" title="Sound effects" desc="A short sound when you switch things on or off." />
+                <div className="apm-row" style={{ display: "block" }}>
+                    <div className="apm-title">Volume: {s.volume ?? 60}%</div>
+                    <input
+                        className="apm-range" type="range" min={0} max={100} value={s.volume ?? 60}
+                        onChange={e => { st.volume = Number(e.target.value); }}
+                        onMouseUp={() => { if (st.sounds) playBlip(true); }}
+                    />
+                </div>
+            </>
+        );
+    } else if (tab === "grammar") {
+        body = (
+            <>
+                <div className="apm-h">Grammar</div>
+                <div className="apm-sub">Turn individual fixes on or off.</div>
+                {GRAMMAR_ROWS.map(([k, t, d]) => <SwitchRow key={k} k={k} title={t} desc={d} />)}
+            </>
+        );
+    } else if (tab === "abbreviations") {
+        body = (
+            <>
+                <div className="apm-h">Abbreviations</div>
+                <div className="apm-sub">One per line, written as abbreviation=full text. Used when "Expand abbreviations" is on.</div>
+                <textarea
+                    className="apm-ta" rows={14} spellCheck={false}
+                    value={toLines(s.abbreviationList)}
+                    onChange={e => { st.abbreviationList = fromLines(e.target.value); }}
+                />
+                <div className="apm-btns">
+                    <button className="apm-btn grey" onClick={() => { st.abbreviationList = DEFAULT_ABBREVIATIONS; if (st.sounds) playBlip(true); }}>
+                        Reset to default
+                    </button>
+                </div>
+            </>
+        );
+    } else if (tab === "words") {
+        body = (
+            <>
+                <div className="apm-h">Words</div>
+                <div className="apm-sub">Words that should always be written one way.</div>
+                <div className="apm-title" style={{ margin: "14px 0 6px" }}>Always ALL CAPS (separate with commas)</div>
+                <textarea
+                    className="apm-ta" rows={3} spellCheck={false}
+                    value={s.alwaysCaps ?? ""}
+                    onChange={e => { st.alwaysCaps = e.target.value.replace(/\r?\n/g, ","); }}
+                />
+                <div className="apm-title" style={{ margin: "18px 0 6px" }}>Always written like this (typed=Result, one per line)</div>
+                <textarea
+                    className="apm-ta" rows={8} spellCheck={false}
+                    value={toLines(s.customWords)}
+                    onChange={e => { st.customWords = fromLines(e.target.value); }}
+                />
+                <div className="apm-btns">
+                    <button className="apm-btn grey" onClick={() => { st.alwaysCaps = DEFAULT_ALWAYS_CAPS; st.customWords = DEFAULT_CUSTOM_WORDS; if (st.sounds) playBlip(true); }}>
+                        Reset to default
+                    </button>
+                </div>
+            </>
+        );
+    } else if (tab === "preview") {
+        body = (
+            <>
+                <div className="apm-h">Preview</div>
+                <div className="apm-sub">Try it here without sending anything. Type a message and press Enter.</div>
+                {chat.map((m, i) => (
+                    <div key={i}>
+                        <div className="apm-msg">
+                            <div className="apm-av" style={{ background: "#80848e" }}>Y</div>
+                            <div><div className="apm-name">You (typed)</div><div className="apm-txt">{m.raw}</div></div>
+                        </div>
+                        <div className="apm-msg">
+                            <div className="apm-av" style={{ background: "#23a55a" }}>Y</div>
+                            <div><div className="apm-name">You (sent)</div><div className="apm-txt">{m.out}</div></div>
+                        </div>
+                    </div>
+                ))}
+                <input
+                    className="apm-ta" style={{ marginTop: 12, font: "15px sans-serif" }}
+                    placeholder="Message #preview"
+                    value={draft}
+                    onChange={e => setDraft(e.target.value)}
+                    onKeyDown={e => { if (e.key === "Enter") send(); }}
+                />
+            </>
+        );
+    } else {
+        body = (
+            <>
+                <div className="apm-h">Advanced</div>
+                <div className="apm-title" style={{ margin: "14px 0 2px" }}>Ignored message starts</div>
+                <div className="apm-desc" style={{ marginBottom: 6 }}>
+                    Messages starting with one of these are left alone (bot commands like !play). Comma separated.
+                </div>
+                <input
+                    className="apm-ta" style={{ font: "13px Consolas, monospace" }}
+                    value={s.ignorePrefixes ?? ""}
+                    onChange={e => { st.ignorePrefixes = e.target.value; }}
+                />
+                <SwitchRow k="debug" variant="tune" title="Debug log" desc="Print what Sulphur's Grammar Fixer does to each message in the console (Ctrl+Shift+I)." />
+                <div className="apm-btns">
+                    <button className="apm-btn grey" onClick={resetAll}>Reset everything to default</button>
+                </div>
+            </>
+        );
+    }
+
+    return (
+        <ModalRoot {...modalProps} size={ModalSize.LARGE}>
+            <ModalHeader>
+                <span style={{ flex: 1, fontSize: 20, fontWeight: 700, color: "#f2f3f5" }}>Sulphur's Grammar Fixer settings</span>
+                <DiscordButton style={{ marginRight: 8 }} />
+                <ModalCloseButton onClick={modalProps.onClose} />
+            </ModalHeader>
+            <ModalContent>
+                <div className="apm">
+                    <div className="apm-tabs">
+                        {TABS.map(([k, label]) => (
+                            <button
+                                key={k}
+                                className={tab === k ? "apm-tab on" : "apm-tab"}
+                                onClick={() => { setTab(k); if (st.sounds) playBlip(true); }}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="apm-body" key={tab}>{body}</div>
+                </div>
+            </ModalContent>
+        </ModalRoot>
+    );
+}
+
+const Buttons: ChatBarButtonFactory = props => {
+    const { hoverMenu } = settings.use(["hoverMenu"]);
+
+    // Show in normal chats, voice channel chat, threads and sidebar chats,
+    // but not in the message edit box or things like profile bio editors.
+    const kind: string = (props as any).type?.analyticsName ?? "normal";
+    if (!props.isMainChat && /edit|bio|profile/i.test(kind)) return null;
+
+    if (hoverMenu) return <HoverMenu />;
+
+    return (
+        <>
+            <GrammarBtn />
+            <AbbrBtn />
+            <TuneButton />
+        </>
+    );
+};
+
+// ---------- plugin ----------
+
+export default definePlugin({
+    name: "Sulphur's Grammar Fixer",
+    description:
+        "Automatically capitalizes, punctuates and cleans up your messages when you send them. Adds chat bar toggles for grammar and abbreviations, plus a customize button with every setting.",
+    authors: [{ name: "Sulphur", id: 0n }],
+    settings,
+
+    chatBarButton: {
+        icon: GrammarIcon,
+        render: Buttons
+    },
+
+    start() {
+        const el = document.createElement("style");
+        el.id = "autopolish-fx";
+        el.textContent = FX_STYLE;
+        document.head.appendChild(el);
+        schedulePrompt();
+    },
+
+    stop() {
+        clearTimeout(promptTimer);
+        document.getElementById("autopolish-fx")?.remove();
+        void audioCtx?.close().catch(() => { });
+        audioCtx = null;
+    },
+
+    onBeforeMessageSend(_channelId, msg) {
+        try {
+            if (msg.content) msg.content = polish(msg.content);
+        } catch (e) {
+            console.error("[Sulphur's Grammar Fixer] failed, sending message untouched", e);
+        }
+    },
+
+    onBeforeMessageEdit(_channelId, _messageId, msg) {
+        try {
+            if (msg.content) msg.content = polish(msg.content);
+        } catch (e) {
+            console.error("[Sulphur's Grammar Fixer] failed, editing message untouched", e);
+        }
+    }
+});

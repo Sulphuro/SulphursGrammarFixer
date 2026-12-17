@@ -1,0 +1,347 @@
+"""
+AutoPolish text engine. Pure Python, no dependencies.
+
+polish(text, cfg) takes a chat message and returns the cleaned-up version:
+  - capitalizes sentences, adds . ? ! at the end (keeps the one you typed)
+  - dont -> don't, im -> I'm, a lone "i" -> "I", common typos, a/an, repeated words
+  - expands abbreviations (tbh -> to be honest) and forces words like VC / DM into caps
+"""
+
+import re
+from functools import lru_cache
+
+LETTER = r"[^\W\d_]"
+BEFORE = r"(?<![\w'’./&@#-])"
+AFTER = r"(?![\w'’/&-]|\.\w)"
+
+# ---------------------------------------------------------------- defaults
+
+DEFAULT_ABBREVIATIONS_TEXT = "\n".join([
+    "u=you", "ur=your", "urs=yours", "r=are", "y=why", "ya=you", "pls=please", "plz=please",
+    "thx=thanks", "ty=thank you", "tysm=thank you so much", "np=no problem", "yw=you're welcome",
+    "mb=my bad", "sry=sorry", "soz=sorry",
+    "idk=I don't know", "ion=I don't", "iont=I don't", "ik=I know", "ikr=I know right",
+    "idc=I don't care", "ig=I guess", "imo=in my opinion", "imho=in my humble opinion",
+    "tbh=to be honest", "ngl=not gonna lie", "icl=I can't lie", "fr=for real", "frfr=for real for real",
+    "istg=I swear to God", "ong=on God", "bffr=be for real",
+    "rn=right now", "atm=at the moment", "tmrw=tomorrow", "gn=good night", "gm=good morning",
+    "ttyl=talk to you later", "cya=see you", "bday=birthday",
+    "bc=because", "bcs=because", "cuz=because", "coz=because", "b4=before", "abt=about",
+    "tho=though", "doe=though", "thru=through", "w/=with", "w/o=without",
+    "omw=on my way", "brb=be right back", "btw=by the way", "fyi=for your information",
+    "ppl=people", "msg=message", "convo=conversation", "def=definitely", "obv=obviously",
+    "prob=probably", "prolly=probably", "rlly=really", "rly=really", "ofc=of course",
+    "wdym=what do you mean", "wym=what you mean", "hbu=how about you", "wbu=what about you",
+    "wya=where you at", "wyd=what are you doing", "hru=how are you", "wsg=what's good",
+    "sup=what's up", "hmu=hit me up", "lmk=let me know", "irl=in real life", "nvm=never mind",
+    "smh=shaking my head", "gtg=got to go", "jk=just kidding", "afk=away from keyboard",
+    "ggs=good games", "gl=good luck", "hf=have fun", "gc=group chat", "pfp=profile picture",
+    "pov=point of view", "fomo=fear of missing out", "yolo=you only live once",
+    "iykyk=if you know you know", "fasho=for sure", "fs=for sure",
+    "k=okay", "kk=okay", "alr=alright", "aight=alright", "nd=and", "dat=that", "dis=this",
+    "nun=nothing", "sumn=something", "smth=something", "tryna=trying to", "finna=going to",
+    "gonna=going to", "wanna=want to", "gotta=got to", "lemme=let me", "gimme=give me",
+    "kinda=kind of", "sorta=sort of", "outta=out of", "lotta=lot of", "dunno=don't know",
+])
+
+DEFAULT_ALWAYS_CAPS = (
+    "vc, dm, pm, pc, tv, ai, gpu, cpu, ram, fps, usb, usa, uk, eu, faq, pdf, url, "
+    "html, css, ui, ux, api, vpn, ssd, hdd, ceo, asap, eta, diy, gg, npc, pvp, pve, rpg, fov"
+)
+
+DEFAULT_CUSTOM_WORDS = "\n".join([
+    "dms=DMs", "discord=Discord", "youtube=YouTube", "iphone=iPhone", "github=GitHub",
+    "tiktok=TikTok", "ios=iOS", "android=Android", "roblox=Roblox", "robux=Robux",
+])
+
+DEFAULTS = {
+    "grammar": True,
+    "abbreviations": True,
+    "capitalize": True,
+    "add_punctuation": True,
+    "all_caps_exclaim": True,
+    "guess_questions": True,
+    "contractions": True,
+    "fix_i": True,
+    "typos": True,
+    "fix_articles": True,
+    "fix_repeats": True,
+    "fix_spacing": True,
+    "proper_nouns": True,
+    "abbreviation_list": DEFAULT_ABBREVIATIONS_TEXT,
+    "always_caps": DEFAULT_ALWAYS_CAPS,
+    "custom_words": DEFAULT_CUSTOM_WORDS,
+    "ignore_prefixes": "/, !, ?, $, %, ;, .",
+}
+
+# ---------------------------------------------------------------- word lists
+
+CONTRACTIONS = {
+    "dont": "don't", "doesnt": "doesn't", "didnt": "didn't", "cant": "can't", "wont": "won't",
+    "isnt": "isn't", "arent": "aren't", "wasnt": "wasn't", "werent": "weren't",
+    "hasnt": "hasn't", "havent": "haven't", "hadnt": "hadn't",
+    "wouldnt": "wouldn't", "couldnt": "couldn't", "shouldnt": "shouldn't", "mustnt": "mustn't",
+    "wouldve": "would've", "couldve": "could've", "shouldve": "should've", "mightve": "might've",
+    "im": "I'm", "ive": "I've",
+    "youre": "you're", "youve": "you've", "youll": "you'll", "youd": "you'd",
+    "theyre": "they're", "theyve": "they've", "theyll": "they'll", "theyd": "they'd",
+    "weve": "we've", "hes": "he's", "shes": "she's", "itll": "it'll",
+    "thats": "that's", "whats": "what's", "heres": "here's", "theres": "there's",
+    "wheres": "where's", "whos": "who's", "hows": "how's",
+    "aint": "ain't", "yall": "y'all",
+}
+
+TYPOS = {
+    "teh": "the", "hte": "the", "adn": "and", "taht": "that", "waht": "what", "jsut": "just",
+    "abotu": "about", "yuo": "you", "thsi": "this", "wich": "which", "whihc": "which",
+    "thier": "their", "becuase": "because", "becasue": "because", "beleive": "believe",
+    "recieve": "receive", "recieved": "received", "recieving": "receiving",
+    "definately": "definitely", "definitly": "definitely", "seperate": "separate",
+    "seperately": "separately", "occured": "occurred", "occurence": "occurrence",
+    "untill": "until", "wierd": "weird", "alot": "a lot", "goverment": "government",
+    "tommorow": "tomorrow", "tomorow": "tomorrow", "accomodate": "accommodate",
+    "neccessary": "necessary", "necesary": "necessary", "existance": "existence",
+    "freind": "friend", "freinds": "friends", "publically": "publicly", "realy": "really",
+    "rember": "remember", "remeber": "remember", "enviroment": "environment",
+    "embarass": "embarrass", "greatful": "grateful", "happend": "happened",
+    "independant": "independent", "knowlege": "knowledge", "noticable": "noticeable",
+    "oppurtunity": "opportunity", "persistant": "persistent", "priviledge": "privilege",
+    "refered": "referred", "succesful": "successful", "sucess": "success",
+    "suprise": "surprise", "truely": "truly", "writting": "writing",
+}
+
+# These are fine without a full stop at the end of a message
+NO_PERIOD_WORDS = {
+    "lol", "lmao", "lmfao", "rofl", "xd", "haha", "hahaha", "hehe", "kek", "omg", "wtf", "idk",
+    "ty", "thx", "gg", "brb",
+}
+
+A_BEFORE_VOWEL = re.compile(r"^(uni|use|usa|uti|eu|one|once|ubiq|ufo|ura)", re.I)
+AN_BEFORE_CONSONANT = re.compile(r"^(hour|honest|honou?r|heir)", re.I)
+ARTICLE_SKIP = {"is", "are", "was", "were", "and", "or", "in", "on", "at", "as", "it", "if", "to", "of", "a", "an"}
+
+QUESTION = re.compile(
+    r"^(?:"
+    r"(?:what|why|how|who|where)\s+(?:is|are|was|were|do|does|did|can|could|will|would|should|about|happened|else|much|many|long|old|come)\b"
+    r"|(?:what's|who's|where's|how's)\b"
+    r"|(?:do|does|did|can|could|are|is|was|were|will|would|should)\s+"
+    r"(?:you|u|i|we|they|he|she|it|this|that|there|anyone|anybody|everyone|someone|these|those|my|your|the)\b"
+    r")",
+    re.I,
+)
+
+PROPER_NOUNS = re.compile(
+    BEFORE + r"(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|april|june|july|"
+    r"august|september|october|november|december|english|spanish|french|german|dutch|italian|japanese|"
+    r"chinese|korean|russian|portuguese|arabic)" + AFTER,
+    re.I,
+)
+
+REPEATS = re.compile(
+    r"(?<![\w'’])(the|a|an|and|to|of|in|is|it|for|on|with|as|at|be|this|my|you|are|was|we|but|or|if)[ \t]+\1(?![\w'’])",
+    re.I,
+)
+
+ARTICLES = re.compile(
+    r"(?<![\w'’./-])(a|an)([ \t]+)(" + LETTER + r"(?:" + LETTER + r"|['’])+)", re.I
+)
+
+ABBREVIATION_BEFORE = re.compile(r"(?:^|[\s(])(?:e\.g|i\.e|vs|dr|mr|mrs|ms|st)$", re.I)
+
+PROTECTED = re.compile(r"(?:https?://|www\.)\S+|@\w+|:\w{2,}:")
+
+# ---------------------------------------------------------------- helpers
+
+
+def _word_regex(keys):
+    return re.compile(r"(?<![\w'’])(" + "|".join(re.escape(k) for k in keys) + r")(?![\w'’])", re.I)
+
+
+CONTRACTION_RE = _word_regex(CONTRACTIONS)
+TYPO_RE = _word_regex(TYPOS)
+
+
+@lru_cache(maxsize=32)
+def parse_pairs(text):
+    """'a=b' per line (commas also work) -> {'a': 'b'}"""
+    out = {}
+    for part in re.split(r"[\n\r]+", text or ""):
+        i = part.find("=")
+        if i < 1:
+            continue
+        key, value = part[:i].strip().lower(), part[i + 1:].strip()
+        if key and value:
+            out[key] = value
+    return out
+
+
+@lru_cache(maxsize=32)
+def parse_list(text):
+    return tuple(w.strip().lower() for w in re.split(r"[,\n]", text or "") if w.strip())
+
+
+@lru_cache(maxsize=64)
+def _pair_regex(keys):
+    ordered = sorted(keys, key=len, reverse=True)
+    return re.compile(BEFORE + "(" + "|".join(re.escape(k) for k in ordered) + ")" + AFTER, re.I)
+
+
+def match_case(src, repl):
+    if repl.startswith("I'"):
+        # "IM" in all caps could mean something else, leave it
+        return src if (len(src) > 1 and src == src.upper()) else repl
+    if len(src) > 1 and src == src.upper():
+        return repl.upper()
+    if src[:1] != src[:1].lower():
+        return repl[:1].upper() + repl[1:]
+    return repl
+
+
+def _cap(pre, word):
+    # leave iPhone, eBay, camelCase alone
+    if not word[:1].islower() or any(ch.isupper() for ch in word[1:]):
+        return pre + word
+    return pre + word[0].upper() + word[1:]
+
+
+def expand_abbreviations(text, cfg):
+    table = parse_pairs(cfg["abbreviation_list"])
+    if not table:
+        table = parse_pairs(DEFAULT_ABBREVIATIONS_TEXT)
+
+    def repl(m):
+        s = m.group(0)
+        if len(s) == 2 and s == s.upper():  # MB, PM... probably a real acronym
+            return s
+        return match_case(s, table.get(s.lower(), s))
+
+    return _pair_regex(tuple(table)).sub(repl, text)
+
+
+def fix_words(text, c):
+    if c["fix_spacing"]:
+        text = re.sub(r"(\S)[ \t]{2,}", r"\1 ", text)
+        text = re.sub(r",(?=" + LETTER + ")", ", ", text)
+
+    custom = parse_pairs(c["custom_words"])
+    if custom:
+        text = _pair_regex(tuple(custom)).sub(lambda m: custom.get(m.group(0).lower(), m.group(0)), text)
+    caps = parse_list(c["always_caps"])
+    if caps:
+        text = _pair_regex(caps).sub(lambda m: m.group(0).upper(), text)
+
+    if c["typos"]:
+        text = TYPO_RE.sub(lambda m: match_case(m.group(0), TYPOS[m.group(0).lower()]), text)
+    if c["contractions"]:
+        text = CONTRACTION_RE.sub(lambda m: match_case(m.group(0), CONTRACTIONS[m.group(0).lower()]), text)
+    if c["fix_i"]:
+        text = re.sub(r"(?<![\w.'’-])i(?![\w-]|\.\w)", "I", text)
+    if c["fix_repeats"]:
+        text = REPEATS.sub(r"\1", text)
+    if c["fix_articles"]:
+        def art(m):
+            a, ws, word = m.group(1), m.group(2), m.group(3)
+            if a not in ("a", "an", "A", "An"):
+                return m.group(0)
+            if word != word.lower() or word in ARTICLE_SKIP:
+                return m.group(0)
+            needs_an = bool(AN_BEFORE_CONSONANT.match(word)) or (
+                word[0] in "aeiou" and not A_BEFORE_VOWEL.match(word)
+            )
+            if needs_an and a.lower() == "a":
+                return ("An" if a == "A" else "an") + ws + word
+            if not needs_an and a.lower() == "an":
+                return ("A" if a == "An" else "a") + ws + word
+            return m.group(0)
+        text = ARTICLES.sub(art, text)
+    if c["proper_nouns"]:
+        text = PROPER_NOUNS.sub(lambda m: m.group(0)[0].upper() + m.group(0)[1:], text)
+    return text
+
+
+def fix_line(line, c):
+    body = line.strip()
+    if not body:
+        return line
+
+    if c["capitalize"]:
+        body = re.sub(
+            r"^([*_~|\"'(\[]*)(" + LETTER + r"[\w'’]*)",
+            lambda m: _cap(m.group(1), m.group(2)),
+            body,
+            count=1,
+        )
+
+        def after_end(m):
+            end, pre, word = m.group(1), m.group(2), m.group(3)
+            before = body[: m.start()]
+            if end[0] == "." and before.endswith("."):  # "wait... what"
+                return m.group(0)
+            if end[0] == "." and ABBREVIATION_BEFORE.search(before):  # "e.g. this"
+                return m.group(0)
+            return end + _cap(pre, word)
+
+        body = re.sub(
+            r"([.!?][\"')\]*_~|]*\s+)([*_~|\"'(\[]*)(" + LETTER + r"[\w'’]*)",
+            after_end,
+            body,
+        )
+
+    if c["add_punctuation"] or c["all_caps_exclaim"] or c["guess_questions"]:
+        m = re.match(r"^([\s\S]*?)([*_~|\"')\]]*)$", body)
+        core, tail = m.group(1), m.group(2)
+        if core and core[-1].isalnum():
+            last_word = re.search(r"[\w']+$", core)
+            if not (last_word and last_word.group(0).lower() in NO_PERIOD_WORDS):
+                last_sentence = re.split(r"[.!?]\s+", core)[-1]
+                plain = re.sub(r"^[*_~|\"'(\[\s]+", "", last_sentence)
+                letters = re.findall(LETTER, last_sentence)
+                all_caps = len(letters) >= 3 and last_sentence == last_sentence.upper()
+                words = plain.split()
+                if all_caps and len(words) == 1:
+                    only = re.sub(r"[^\w]", "", words[0]).lower()
+                    if only in parse_list(c["always_caps"]):  # "DM", "ASAP" are not shouting
+                        all_caps = False
+
+                punct = ""
+                if c["guess_questions"] and QUESTION.match(plain):
+                    punct = "?"
+                elif all_caps and c["all_caps_exclaim"]:
+                    punct = "!"
+                elif c["add_punctuation"]:
+                    punct = "."
+                body = core + tail + punct if re.search(r"[)\]]", tail) else core + punct + tail
+
+    return body
+
+
+def polish(text, cfg=None):
+    c = dict(DEFAULTS)
+    if cfg:
+        c.update({k: cfg[k] for k in DEFAULTS if k in cfg})
+    if not (c["grammar"] or c["abbreviations"]):
+        return text
+
+    stripped = text.lstrip()
+    prefixes = [p.strip() for p in re.split(r"[,\n]", c["ignore_prefixes"]) if p.strip()]
+    if any(stripped.startswith(p) for p in prefixes):
+        return text
+
+    stash = []
+
+    def hide(m):
+        stash.append(m.group(0))
+        return "\x01%d\x02" % (len(stash) - 1)
+
+    out = PROTECTED.sub(hide, text.strip())
+    if c["abbreviations"]:
+        out = expand_abbreviations(out, c)
+    if c["grammar"]:
+        out = fix_words(out, c)
+        out = "\n".join(fix_line(line, c) for line in out.split("\n"))
+    return re.sub(r"\x01(\d+)\x02", lambda m: stash[int(m.group(1))], out)
+
+
+if __name__ == "__main__":
+    import sys
+    print(polish(" ".join(sys.argv[1:]) or "i dont know what teh problem is"))

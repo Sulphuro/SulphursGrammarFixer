@@ -1,0 +1,40 @@
+   Sulphur's Grammar Fixer  (Mac)
+   Made by Sulphur  -  tiktok.com/@sulphur.ae
+   =========================================
+
+Cleans up your Roblox chat message when you press Enter: capital letters, full stops,
+dont -> don't, i -> I, typos and abbreviations (tbh -> to be honest).
+
+
+START IN 3 STEPS
+----------------
+1. Drag  SulphursGrammarFixer  into your Applications folder.
+2. Open it. The first time, RIGHT-CLICK it and choose Open, then Open again
+   (macOS warns about apps from the internet).
+3. macOS asks for permission. Open  System Settings > Privacy & Security  and switch it ON under
+      - Accessibility
+      - Input Monitoring
+   Then quit the app and open it again. This lets it press keys for you in Roblox.
+
+Now open Roblox, type a message and press Enter.
+
+
+IF IT SAYS "DAMAGED" OR WON'T OPEN
+----------------------------------
+Open Terminal and run:   xattr -cr /Applications/SulphursGrammarFixer.app
+Then open it again with right-click > Open.
+
+
+GOOD TO KNOW
+------------
+ - It does not touch the Roblox game files or inject anything into Roblox.
+   It only presses keys for you (Cmd+A, Cmd+C, Cmd+V, Enter), like a keyboard macro would.
+ - Use it at your own risk. Roblox can change its rules at any time.
+ - Each new version needs the two permissions switched on again.
+ - Your settings live in  ~/Library/Application Support/SulphursGrammarFixer
+ - On start it invites you to the Discord for updates. Tick "Don't ask again" and press
+   Understood to hide it for good. The Discord icon in the top right opens it again.
+
+
+Made by Sulphur
+https://www.tiktok.com/@sulphur.ae
