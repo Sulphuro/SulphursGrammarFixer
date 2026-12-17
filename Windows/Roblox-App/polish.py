@@ -239,9 +239,9 @@ def expand_abbreviations(text, cfg):
 # ---------------------------------------------------------------- slang + smart grammar (beta)
 # BEGIN-BETA
 SLANG = {"js": "just", "ima": "I'm going to", "sum": "something", "em": "them", "smt": "something",
-         "yh": "yeah", "ye": "yeah", "gng": "gang", "d2": "D2", "whatevs": "whatever", "lwk": "low-key", "till": "until", "til": "until"}
+         "yh": "yeah", "ye": "yeah", "gng": "gang", "d2": "D2", "whatevs": "whatever", "lwk": "low-key", "till": "until", "til": "until", "wsp": "What's poppin'", "ez": "easy"}
 SLANG_RE = re.compile(r"(?<![\w'’./@#-])(" + "|".join(SLANG) + r")(?![\w'’/-]|\.\w)", re.I)
-SLANG_KEEP_CAPS = {"js", "sum", "em", "ye"}
+SLANG_KEEP_CAPS = {"js", "sum", "em", "ye", "ez"}
 SUM_PREV = {"the", "a", "an", "this", "that", "their", "its", "his", "her", "my", "our", "your", "large", "small",
             "whole", "total", "full", "same", "exact", "huge", "tidy", "round", "lump", "one", "no"}
 SUM_NEXT = {"of", "up", "total", "is", "was", "are", "were", "to", "from", "over", "and"}
@@ -556,7 +556,10 @@ def fix_line(line, c):
     if c["add_punctuation"] or c["all_caps_exclaim"] or c["guess_questions"]:
         m = re.match(r"^([\s\S]*?)([*_~|\"')\]]*)$", body)
         core, tail = m.group(1), m.group(2)
-        if core and core[-1].isalnum():
+        # "poppin'" / "goin'": that apostrophe belongs to the word, not to a closing quote
+        if tail.startswith("'") and re.search(r"[A-Za-z]in$", core, re.I):
+            core, tail = core + "'", tail[1:]
+        if core and (core[-1].isalnum() or re.search(r"in'$", core, re.I)):
             last_word = re.search(r"[\w']+$", core)
             if not (last_word and last_word.group(0).lower() in NO_PERIOD_WORDS):
                 last_sentence = re.split(r"[.!?]\s+", core)[-1]

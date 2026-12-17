@@ -379,10 +379,10 @@ function expandAbbreviations(text: string): string {
 
 const SLANG: Record<string, string> = {
     js: "just", ima: "I'm going to", sum: "something", em: "them", smt: "something",
-    yh: "yeah", ye: "yeah", gng: "gang", d2: "D2", whatevs: "whatever", lwk: "low-key", till: "until", til: "until"
+    yh: "yeah", ye: "yeah", gng: "gang", d2: "D2", whatevs: "whatever", lwk: "low-key", till: "until", til: "until", wsp: "What's poppin'", ez: "easy"
 };
 const SLANG_RE = new RegExp(`(?<![\\w'’./@#-])(${Object.keys(SLANG).join("|")})(?![\\w'’/-]|\\.\\w)`, "gi");
-const SLANG_KEEP_CAPS = new Set(["js", "sum", "em", "ye"]);
+const SLANG_KEEP_CAPS = new Set(["js", "sum", "em", "ye", "ez"]);
 const SUM_PREV = new Set(["the", "a", "an", "this", "that", "their", "its", "his", "her", "my", "our", "your", "large", "small",
     "whole", "total", "full", "same", "exact", "huge", "tidy", "round", "lump", "one", "no"]);
 const SUM_NEXT = new Set(["of", "up", "total", "is", "was", "are", "were", "to", "from", "over", "and"]);
@@ -691,11 +691,13 @@ function fixLine(line: string): string {
 
     if (s.addPeriod || s.allCapsExclaim || s.guessQuestions) {
         const m = body.match(/^([\s\S]*?)([*_~|"')\]]*)$/)!;
-        const core = m[1];
-        const tail = m[2];
+        let core = m[1];
+        let tail = m[2];
+        // "poppin'" / "goin'": that apostrophe belongs to the word, not to a closing quote
+        if (tail.startsWith("'") && /[A-Za-z]in$/i.test(core)) { core += "'"; tail = tail.slice(1); }
         const last = core[core.length - 1];
 
-        if (last && /[\p{L}\p{N}]/u.test(last)) {
+        if (last && (/[\p{L}\p{N}]/u.test(last) || /in'$/i.test(core))) {
             const lastWord = (core.match(/[\p{L}\p{N}']+$/u)?.[0] ?? "").toLowerCase();
             if (!NO_PERIOD_WORDS.has(lastWord)) {
                 const lastSentence = core.split(/[.!?]\s+/).pop() ?? core;
@@ -1305,7 +1307,7 @@ const GRAMMAR_ROWS: [string, string, string][] = [
     ["fixRepeats", "Repeated words", "\"the the\" becomes \"the\"."],
     ["fixSpacing", "Spacing", "Removes double spaces and fixes \"hello,world\"."],
     ["properNouns", "Days, months, languages", "monday becomes Monday, english becomes English."],
-    ["slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until."],
+    ["slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until, wsp becomes What's poppin', ez becomes easy."],
     ["commas", "Smart grammar (beta)", "Rewrites run-on sentences: adds commas (\"Updated it now I got it\" becomes \"Updated it now, I've got it\") and fixes mistakes like should of, your welcome and better then. Can be wrong sometimes, so it starts off."]
 ];
 
