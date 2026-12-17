@@ -1,127 +1,62 @@
-<div align="center">
+# Sulphur's Grammar Fixer
 
-<img src="docs/banner.png" alt="Sulphur's Grammar Fixer" width="100%">
+Cleans up your messages as you send them: capital letters, full stops, `dont` -> `don't`, `i` -> `I`, typos, abbreviations (`tbh` -> `to be honest`) and more.
 
-<br>
+Made by [Sulphur](https://www.tiktok.com/@sulphur.ae). Join the [Discord](https://discord.gg/2WvEp8CCYE) for updates.
 
-[![Latest release](https://img.shields.io/github/v/release/Sulphuro/SulphursGrammarFixer?style=for-the-badge&color=d1181d&labelColor=18181b)](../../releases/latest)
-[![License](https://img.shields.io/github/license/Sulphuro/SulphursGrammarFixer?style=for-the-badge&color=ffffff&labelColor=18181b)](LICENSE)
-[![Windows](https://img.shields.io/badge/Windows-supported-ffffff?style=for-the-badge&labelColor=18181b)](#download)
-[![macOS](https://img.shields.io/badge/macOS-supported-ffffff?style=for-the-badge&labelColor=18181b)](#download)
-[![Discord](https://img.shields.io/badge/Join%20the%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/2WvEp8CCYE)
+Free and open source ([GPL-3.0](LICENSE)).
 
-**Type fast. Send clean.** Capital letters, full stops, `dont` to `don't`, `i` to `I`, typos and abbreviations, fixed for you the moment you press Enter.
-
-<img src="docs/demo.png" alt="Before and after" width="85%">
-
-</div>
-
-<br>
-
-## Download
-
-Pick the one for your computer. Each button downloads the file straight from the latest release.
-
-<div align="center">
+## There are four downloads
 
 | | Windows | Mac |
-|:--|:--:|:--:|
-| **Discord plugin**<br><sub>installs everything for you</sub> | [![Download](https://img.shields.io/badge/Download-Windows-ffffff?style=for-the-badge&logo=windows&logoColor=black&labelColor=18181b)](../../releases/latest/download/Discord-Plugin-Windows.zip) | [![Download](https://img.shields.io/badge/Download-Mac-ffffff?style=for-the-badge&logo=apple&logoColor=black&labelColor=18181b)](../../releases/latest/download/Discord-Plugin-Mac.zip) |
-| **Roblox grammar fixer**<br><sub>desktop app</sub> | [![Download](https://img.shields.io/badge/Download-Windows-d1181d?style=for-the-badge&logo=windows&logoColor=white&labelColor=18181b)](../../releases/latest/download/Roblox-App-Windows.zip) | [![Download](https://img.shields.io/badge/Download-Mac-d1181d?style=for-the-badge&logo=apple&logoColor=white&labelColor=18181b)](../../releases/latest/download/Roblox-App-Mac.zip) |
+|---|---|---|
+| **Discord plugin** (installs it for you) | [`Windows/Discord-Plugin`](Windows/Discord-Plugin) | [`Mac/Discord-Plugin`](Mac/Discord-Plugin) |
+| **Roblox grammar fixer** (a desktop app) | [`Windows/Roblox-App`](Windows/Roblox-App) | [`Mac/Roblox-App`](Mac/Roblox-App) |
 
-</div>
+The easy way is the **[Releases page](../../releases/latest)**. It has the ready-made file for each of the four:
 
-<sub>Mac builds are for Apple Silicon. All downloads are also on the [Releases page](../../releases/latest).</sub>
+| | Windows | Mac |
+|---|---|---|
+| Discord plugin | `Discord-Plugin-Windows.zip` | `Discord-Plugin-Mac.zip` |
+| Roblox grammar fixer | `Roblox-App-Windows.zip` | `Roblox-App-Mac.zip` (Apple Silicon) |
 
 ## Discord plugin
 
-A [Vencord](https://github.com/Vendicated/Vencord) plugin. It cleans your message when you send or edit it, adds a chat bar button (hover it and the toggles pop out), and has a settings window for everything.
+Needs nothing installed first. The installer sets up Git, Node.js, pnpm, Discord and [Vencord](https://github.com/Vendicated/Vencord) if they are missing.
 
-<div align="center">
-<img src="docs/plugin.png" alt="Plugin settings" width="80%">
-</div>
+- **Windows:** extract `Discord-Plugin-Windows.zip`, double-click `Install-Discord-Plugin.bat`.
+- **Mac:** extract `Discord-Plugin-Mac.zip`, right-click `Install-Discord-Plugin.command` > Open.
 
-<details>
-<summary><b>Windows install</b></summary>
+Then in Discord: **Settings > Vencord > Plugins > Sulphur's Grammar Fixer**.
 
-1. Download and extract `Discord-Plugin-Windows.zip`.
-2. Double-click `Install-Discord-Plugin.bat`.
-3. In Discord open **Settings > Vencord > Plugins** and switch on **Sulphur's Grammar Fixer**.
-
-You don't need anything installed first. It sets up Git, Node.js, pnpm, Discord and Vencord if they are missing, and looks for Vencord on every drive.
-</details>
-
-<details>
-<summary><b>Mac install</b></summary>
-
-1. Download and extract `Discord-Plugin-Mac.zip`.
-2. Right-click `Install-Discord-Plugin.command`, choose **Open**, then **Open** again.
-3. In Discord open **Settings > Vencord > Plugins** and switch on **Sulphur's Grammar Fixer**.
-
-It sets up Homebrew, Git, Node.js, pnpm, Discord and Vencord if they are missing. If macOS blocks the patch, allow Terminal under *System Settings > Privacy & Security > App Management* and run it again.
-</details>
-
-<details>
-<summary><b>Manual install</b></summary>
-
-Copy [`source/discord-plugin/index.tsx`](source/discord-plugin/index.tsx) to `Vencord/src/userplugins/sulphursGrammarFixer/index.tsx`, then run `pnpm build` and `pnpm inject`.
-</details>
+Manual install: copy `source/discord-plugin/index.tsx` to `Vencord/src/userplugins/sulphursGrammarFixer/index.tsx`, then run `pnpm build` and `pnpm inject`.
 
 ## Roblox grammar fixer
 
-A small desktop app with a Discord-style window. While Roblox is in front, press Enter in the chat and it selects your text, fixes it, pastes it back and sends it.
+Cleans your Roblox chat message when you press Enter.
 
-<div align="center">
-<img src="docs/app.png" alt="The app" width="80%">
-</div>
-
-<details>
-<summary><b>Windows</b></summary>
-
-1. Download and extract `Roblox-App-Windows.zip`.
-2. Run `SulphursGrammarFixer.exe`. If SmartScreen warns you, click **More info > Run anyway**.
-3. Open Roblox and chat as normal.
-</details>
-
-<details>
-<summary><b>Mac (Apple Silicon)</b></summary>
-
-1. Download and extract `Roblox-App-Mac.zip`, then drag the app into Applications.
-2. Right-click it and choose **Open** the first time.
-3. In *System Settings > Privacy & Security*, switch it on under **Accessibility** and **Input Monitoring**, then reopen it.
-</details>
+- **Windows:** extract `Roblox-App-Windows.zip`, run `SulphursGrammarFixer.exe`. SmartScreen may warn: click *More info* > *Run anyway*.
+- **Mac (Apple Silicon):** extract `Roblox-App-Mac.zip`, drag the app to Applications, right-click > Open the first time, then allow it under *System Settings > Privacy & Security > Accessibility* and *Input Monitoring* and reopen it.
 
 > [!NOTE]
 > It only presses keys for you, like a keyboard macro (Ctrl on Windows, Cmd on Mac). It never touches or injects into Roblox. Use it at your own risk. Antivirus or SmartScreen may warn about it because it listens for the Enter key.
 
-## What it fixes
+### Build it yourself
 
-- Capital letters and full stops, with `!` for ALL CAPS sentences
-- `dont` to `don't`, `im` to `I'm`, `i` to `I`
-- Common typos (`teh`, `recieve`, `a` / `an`)
-- Abbreviations: `tbh` to `to be honest`, `u` to `you`, `bc` to `because`, and your own list
-- Words that should always be written one way (`VC`, `iPhone`, `GitHub`, ...)
+- **Windows:** install Python 3.10+, open `Windows/Roblox-App`, double-click `Build-Exe.bat` (or `Make-Release.bat` for a shareable zip).
+- **Mac:** install Python 3.10+ from python.org, open `Mac/Roblox-App`, right-click `Build-Mac.command` > Open (or `Make-Release-Mac.command` for a shareable zip).
 
-## Build it yourself
+## For developers
 
-<details>
-<summary><b>Show steps</b></summary>
+The code lives once, in [`source/`](source). Edit it there, then run `python tools/sync.py` to copy it into the four folders above.
 
-- **Windows:** install Python 3.10+, open `Windows/Roblox-App`, double-click `Build-Exe.bat`.
-- **Mac:** install Python 3.10+ from python.org, open `Mac/Roblox-App`, right-click `Build-Mac.command` > Open.
-- **From source:** `pip install -r requirements.txt` then `python app.py` in either folder.
+To make a release, publish a tag (for example `v1.0.0`) on GitHub. The build in `.github/workflows/release.yml` makes the four zips and attaches them.
 
-The code lives once in [`source/`](source). Edit it there and run `python tools/sync.py` to copy it into the four folders (`Windows/` and `Mac/`, each with `Discord-Plugin` and `Roblox-App`).
+## Notes
 
-To make a release, publish a tag such as `v1.0.2` on GitHub. [The build](.github/workflows/release.yml) makes the four zips and attaches them.
-</details>
+- The macOS version could not be tested by its author on a real Mac before release. Please open an issue if something does not work.
+- Each new Mac build is ad-hoc signed, so macOS asks for the two permissions again after an update.
 
-<br>
+## License
 
-<div align="center">
-
-Made by **Sulphur** &nbsp;|&nbsp; [TikTok](https://www.tiktok.com/@sulphur.ae) &nbsp;|&nbsp; [Discord](https://discord.gg/2WvEp8CCYE)
-
-<sub>Free and open source under the <a href="LICENSE">GPL-3.0</a> license. The Mac versions have not been tested on a real Mac by the author, so please open an issue if something doesn't work.</sub>
-
-</div>
+[GPL-3.0](LICENSE). Vencord is GPL-3.0, so plugins for it are shared under the same license.
