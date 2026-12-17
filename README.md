@@ -6,19 +6,18 @@ Made by [Sulphur](https://www.tiktok.com/@sulphur.ae). Join the [Discord](https:
 
 Free and open source ([GPL-3.0](LICENSE)).
 
-## There are four downloads
+## Download
 
-| | Windows | Mac |
+Choose what you want to fix, then click the button for your computer. It downloads straight away.
+
+| What do you want? | On Windows | On a Mac |
 |---|---|---|
-| **Discord plugin** (installs it for you) | [`Windows/Discord-Plugin`](Windows/Discord-Plugin) | [`Mac/Discord-Plugin`](Mac/Discord-Plugin) |
-| **Roblox grammar fixer** (a desktop app) | [`Windows/Roblox-App`](Windows/Roblox-App) | [`Mac/Roblox-App`](Mac/Roblox-App) |
+| **Fix my messages in Discord**<br>the Discord plugin, installs itself | **[Download for Windows](https://github.com/Sulphuro/SulphursGrammarFixer/releases/latest/download/Discord-Plugin-Windows.zip)** | **[Download for Mac](https://github.com/Sulphuro/SulphursGrammarFixer/releases/latest/download/Discord-Plugin-Mac.zip)** |
+| **Fix my chat in Roblox**<br>a small app that runs next to Roblox | **[Download for Windows](https://github.com/Sulphuro/SulphursGrammarFixer/releases/latest/download/Roblox-App-Windows.zip)** | **[Download for Mac](https://github.com/Sulphuro/SulphursGrammarFixer/releases/latest/download/Roblox-App-Mac.zip)** |
 
-The easy way is the **[Releases page](../../releases/latest)**. It has the ready-made file for each of the four:
+Want both? Download one of each. Mac downloads are for Apple Silicon. Everything is also on the [Releases page](https://github.com/Sulphuro/SulphursGrammarFixer/releases/latest).
 
-| | Windows | Mac |
-|---|---|---|
-| Discord plugin | `Discord-Plugin-Windows.zip` | `Discord-Plugin-Mac.zip` |
-| Roblox grammar fixer | `Roblox-App-Windows.zip` | `Roblox-App-Mac.zip` (Apple Silicon) |
+After downloading: extract the zip, then follow the steps for it below.
 
 ## Discord plugin
 
