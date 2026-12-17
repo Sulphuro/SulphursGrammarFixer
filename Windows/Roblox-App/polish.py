@@ -89,6 +89,15 @@ CONTRACTIONS = {
     "thats": "that's", "whats": "what's", "heres": "here's", "theres": "there's",
     "wheres": "where's", "whos": "who's", "hows": "how's",
     "aint": "ain't", "yall": "y'all",
+    "dosent": "doesn't", "dident": "didn't", "hed": "he'd",
+    "itd": "it'd", "thatll": "that'll", "thatd": "that'd",
+    "whatll": "what'll", "whod": "who'd", "wholl": "who'll",
+    "therell": "there'll", "mustve": "must've", "mightnt": "mightn't",
+    "neednt": "needn't", "oclock": "o'clock", "everythings": "everything's",
+    "everyones": "everyone's", "everybodys": "everybody's", "someones": "someone's",
+    "somebodys": "somebody's", "nobodys": "nobody's", "anyones": "anyone's",
+    "thatve": "that've", "whove": "who've", "whatre": "what're",
+    "couldntve": "couldn't've", "wouldntve": "wouldn't've"
 }
 
 TYPOS = {
@@ -159,7 +168,13 @@ def _word_regex(keys):
 
 CONTRACTION_RE = _word_regex(CONTRACTIONS)
 # "its" -> "it's" only when the next word shows it means "it is" / "it has" (its a, its not, its been...)
-ITS_RE = re.compile(r"(?<![\w'’])(its)(?=\s+(?:a|an|the|not|so|very|too|really|pretty|quite|just|still|also|only|always|never|now|been|got|going|gonna|getting|being|coming|doing|like|okay|ok|fine|good|bad|great|true|false|time|late|early|over|done|here|there|what|how|why|who|because|my|your|our|their|his|her|all|nice|cool|crazy|weird|hard|easy|fun|funny|worth|ridiculous|insane|me|you|us|him|them)(?![\w'’]))", re.I)
+# ambiguous words (ill / id / lets) are only fixed when the next word makes the meaning clear
+CONTEXT_RULES = [
+    (re.compile(r"(?<![\w'’])(ill)(?=\s+(?:be|do|go|see|try|make|take|have|get|let|just|call|send|probably|never|always|also|definitely|need|want|tell|show|give|check|pay|wait|meet|come|play|bring|text|message|ask|find|think|miss|stop|start|handle|fix|look)(?![\w'’]))", re.I), "I'll"),
+    (re.compile(r"(?<![\w'’])(id)(?=\s+(?:like|love|say|rather|be|have|never|prefer|want|think|guess|imagine|suggest|appreciate|probably|definitely|hate|need|take|give|just|also|always|still)(?![\w'’]))", re.I), "I'd"),
+    (re.compile(r"(?<![\w'’])(lets)(?=\s+(?:do|see|get|try|make|not|just|play|talk|start|be|take|keep|all|hope|say|meet|chat|pretend|move|begin|stop|fix|think|figure|win|party|hang|check|look|run|finish|continue|order|eat|watch|go(?!\s+of\b))(?![\w'’]))", re.I), "let's"),
+]
+ITS_RE = re.compile(r"(?<![\w'’])(its)(?=\s+(?:\d|a|an|the|not|so|very|too|really|pretty|quite|just|still|also|only|always|never|now|been|got|going|gonna|getting|being|coming|doing|like|okay|ok|fine|good|bad|great|true|false|time|late|early|over|done|here|there|what|how|why|who|because|my|your|our|their|his|her|all|nice|cool|crazy|weird|hard|easy|fun|funny|worth|ridiculous|insane|me|you|us|him|them)(?![\w'’]))", re.I)
 TYPO_RE = _word_regex(TYPOS)
 
 
@@ -237,6 +252,8 @@ def fix_words(text, c):
     if c["contractions"]:
         text = CONTRACTION_RE.sub(lambda m: match_case(m.group(0), CONTRACTIONS[m.group(0).lower()]), text)
         text = ITS_RE.sub(lambda m: match_case(m.group(0), "it's"), text)
+        for _re, _repl in CONTEXT_RULES:
+            text = _re.sub(lambda m, r=_repl: match_case(m.group(0), r), text)
     if c["fix_i"]:
         text = re.sub(r"(?<![\w.'’-])i(?![\w-]|\.\w)", "I", text)
     if c["fix_repeats"]:

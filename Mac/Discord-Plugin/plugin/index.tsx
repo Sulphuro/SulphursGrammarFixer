@@ -215,7 +215,14 @@ const CONTRACTIONS: Record<string, string> = {
     weve: "we've", hes: "he's", shes: "she's", itll: "it'll",
     thats: "that's", whats: "what's", heres: "here's", theres: "there's",
     wheres: "where's", whos: "who's", hows: "how's",
-    aint: "ain't", yall: "y'all"
+    aint: "ain't", yall: "y'all",
+    dosent: "doesn't", dident: "didn't", hed: "he'd", itd: "it'd",
+    thatll: "that'll", thatd: "that'd", whatll: "what'll", whod: "who'd",
+    wholl: "who'll", therell: "there'll", mustve: "must've", mightnt: "mightn't",
+    neednt: "needn't", oclock: "o'clock", everythings: "everything's", everyones: "everyone's",
+    everybodys: "everybody's", someones: "someone's", somebodys: "somebody's", nobodys: "nobody's",
+    anyones: "anyone's", thatve: "that've", whove: "who've", whatre: "what're",
+    couldntve: "couldn't've", wouldntve: "wouldn't've"
 };
 
 const TYPOS: Record<string, string> = {
@@ -278,7 +285,13 @@ function buildWordRegex(keys: string[]) {
 
 const CONTRACTION_RE = buildWordRegex(Object.keys(CONTRACTIONS));
 // "its" -> "it's" only when the next word shows it means "it is" / "it has" (its a, its not, its been...)
-const ITS_RE = /(?<![\w'’])(its)(?=\s+(?:a|an|the|not|so|very|too|really|pretty|quite|just|still|also|only|always|never|now|been|got|going|gonna|getting|being|coming|doing|like|okay|ok|fine|good|bad|great|true|false|time|late|early|over|done|here|there|what|how|why|who|because|my|your|our|their|his|her|all|nice|cool|crazy|weird|hard|easy|fun|funny|worth|ridiculous|insane|me|you|us|him|them)(?![\w'’]))/gi;
+// ambiguous words (ill / id / lets) are only fixed when the next word makes the meaning clear
+const CONTEXT_RULES: [RegExp, string][] = [
+    [/(?<![\w'’])(ill)(?=\s+(?:be|do|go|see|try|make|take|have|get|let|just|call|send|probably|never|always|also|definitely|need|want|tell|show|give|check|pay|wait|meet|come|play|bring|text|message|ask|find|think|miss|stop|start|handle|fix|look)(?![\w'’]))/gi, "I'll"],
+    [/(?<![\w'’])(id)(?=\s+(?:like|love|say|rather|be|have|never|prefer|want|think|guess|imagine|suggest|appreciate|probably|definitely|hate|need|take|give|just|also|always|still)(?![\w'’]))/gi, "I'd"],
+    [/(?<![\w'’])(lets)(?=\s+(?:do|see|get|try|make|not|just|play|talk|start|be|take|keep|all|hope|say|meet|chat|pretend|move|begin|stop|fix|think|figure|win|party|hang|check|look|run|finish|continue|order|eat|watch|go(?!\s+of\b))(?![\w'’]))/gi, "let's"],
+];
+const ITS_RE = /(?<![\w'’])(its)(?=\s+(?:\d|a|an|the|not|so|very|too|really|pretty|quite|just|still|also|only|always|never|now|been|got|going|gonna|getting|being|coming|doing|like|okay|ok|fine|good|bad|great|true|false|time|late|early|over|done|here|there|what|how|why|who|because|my|your|our|their|his|her|all|nice|cool|crazy|weird|hard|easy|fun|funny|worth|ridiculous|insane|me|you|us|him|them)(?![\w'’]))/gi;
 const TYPO_RE = buildWordRegex(Object.keys(TYPOS));
 
 function parsePairs(src: string): Map<string, string> {
@@ -366,6 +379,7 @@ function fixWords(text: string): string {
     if (s.contractions) {
         text = text.replace(CONTRACTION_RE, m => matchCase(m, CONTRACTIONS[m.toLowerCase()]));
         text = text.replace(ITS_RE, m => matchCase(m, "it's"));
+        for (const [re, repl] of CONTEXT_RULES) text = text.replace(re, m => matchCase(m, repl));
     }
     if (s.fixI) {
         text = text.replace(/(?<![\w.'’-])i(?![\w-]|\.\w)/g, "I");
