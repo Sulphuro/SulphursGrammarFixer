@@ -29,24 +29,40 @@ foreach ($extra in @("C:\Program Files\nodejs", "C:\Program Files\Git\cmd", (Joi
 }
 
 function Test-Vencord($dir) {
-    if (-not $dir) { return $false }
-    $pkg = Join-Path $dir "package.json"
-    if (-not (Test-Path -LiteralPath $pkg)) { return $false }
-    if (-not (Test-Path -LiteralPath (Join-Path $dir "src\plugins"))) { return $false }
-    return [bool](Select-String -LiteralPath $pkg -Pattern '"name"\s*:\s*"vencord"' -Quiet)
+    try {
+        if (-not $dir) { return $false }
+        $pkg = $dir.TrimEnd('\') + "\package.json"
+        if (-not (Test-Path -LiteralPath $pkg)) { return $false }
+        if (-not (Test-Path -LiteralPath ($dir.TrimEnd('\') + "\src\plugins"))) { return $false }
+        return [bool](Select-String -LiteralPath $pkg -Pattern '"name"\s*:\s*"vencord"' -Quiet)
+    } catch { return $false }
+}
+
+function Find-Vencord {
+    # saved by the installer
+    try {
+        if (Test-Path -LiteralPath $pathFile) {
+            $saved = (Get-Content -LiteralPath $pathFile -Raw).Trim()
+            if (Test-Vencord $saved) { return $saved }
+        }
+    } catch {}
+    # common places, only on drives that really exist (plain string joins: Join-Path throws on missing drives)
+    $bases = @("$env:USERPROFILE\Documents", "$env:USERPROFILE\Desktop", "$env:USERPROFILE\Downloads", "$env:USERPROFILE", "$env:USERPROFILE\source\repos")
+    try { foreach ($d in [System.IO.DriveInfo]::GetDrives()) { if ($d.IsReady) { $bases += $d.RootDirectory.FullName } } } catch {}
+    foreach ($base in $bases) {
+        foreach ($name in @("Vencord", "vencord", "Vencord-main", "Vencord-source")) {
+            $c = $base.TrimEnd('\') + "\" + $name
+            if (Test-Vencord $c) { return $c }
+        }
+    }
+    return $null
 }
 
 function Run-Update {
     if (-not (Get-Command pnpm -ErrorAction SilentlyContinue)) { Die "pnpm is missing. Run the installer (Install-Discord-Plugin.bat) once first."; return }
 
     Say "Looking for your Vencord folder..."
-    $candidates = @()
-    if (Test-Path -LiteralPath $pathFile) { $candidates += (Get-Content -LiteralPath $pathFile -Raw).Trim() }
-    foreach ($base in @("$env:USERPROFILE\Documents", "$env:USERPROFILE\Desktop", "$env:USERPROFILE\Downloads", "$env:USERPROFILE", "$env:USERPROFILE\source\repos", "C:\", "D:\")) {
-        foreach ($name in @("Vencord", "vencord", "Vencord-main", "Vencord-source")) { $candidates += (Join-Path $base $name) }
-    }
-    $vencord = $null
-    foreach ($c in $candidates) { if (Test-Vencord $c) { $vencord = $c; break } }
+    $vencord = Find-Vencord
     if (-not $vencord) { Die "Couldn't find your Vencord folder. Run the installer once first (Install-Discord-Plugin.bat)."; return }
     Good "Vencord: $vencord"
 
