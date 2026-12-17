@@ -24,6 +24,8 @@ APP_DEFAULTS.update({
     "last_page": "overview",
     "window_size": "900x580",
     "hide_discord_prompt": False,
+    "check_updates": True,
+    "skipped_version": "",
 })
 
 

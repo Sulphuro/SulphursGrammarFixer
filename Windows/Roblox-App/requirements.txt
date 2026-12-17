@@ -2,6 +2,7 @@ customtkinter>=5.2
 pynput>=1.7.7
 pyperclip>=1.8.2
 pillow>=10.0
+certifi
 
 # macOS (pynput pulls in Quartz; the app also uses AppKit and ApplicationServices)
 pyobjc-framework-Cocoa>=10; sys_platform == "darwin"

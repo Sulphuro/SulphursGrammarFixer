@@ -22,6 +22,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Stamp version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: .
+        shell: bash
+        run: python tools/stamp_version.py "$GITHUB_REF_NAME"
       - name: Build the exe
         run: |
           pip install -r requirements.txt pyinstaller
@@ -49,6 +54,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Stamp version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: .
+        shell: bash
+        run: python tools/stamp_version.py "$GITHUB_REF_NAME"
       - name: Build the app
         env:
           NOPAUSE: "1"
@@ -69,6 +79,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Stamp version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: .
+        shell: bash
+        run: python tools/stamp_version.py "$GITHUB_REF_NAME"
       - name: Zip the Discord plugin installers
         run: |
           python3 tools/sync.py

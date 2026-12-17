@@ -25,8 +25,10 @@ import customtkinter as ctk
 from PIL import Image
 
 import config
+import updater
 import logo as logolib
 from config import APP_TITLE, load_config, resource_path, save_config
+from version import VERSION
 from engine import IS_MAC, IS_WIN, Engine
 from polish import (
     DEFAULT_ABBREVIATIONS_TEXT,
@@ -159,6 +161,7 @@ class App(ctk.CTk):
         self.logo_refs = []
         self.logo_img = None
         self.discord_win = None
+        self.update_win = None
         self.discord_img = None
 
         fam = "Segoe UI" if IS_WIN else None
@@ -188,6 +191,7 @@ class App(ctk.CTk):
             self.after(300, self.apply_window_icon)  # customtkinter swaps the icon at ~200 ms
         self.after(150, self._tick)
         self.after(900, self.show_discord_prompt_auto)
+        self.after(3000, self.start_update_check)
 
     # ---- window size
 
@@ -289,6 +293,115 @@ class App(ctk.CTk):
         self.refresh_logo()
         self.flash("Logo removed")
         self.play("click")
+
+    # ---- updates
+
+    def start_update_check(self, manual=False):
+        """Asks GitHub for the newest release in the background (never blocks the window)."""
+        if not manual and not self.cfg.get("check_updates"):
+            return
+        box = []
+        threading.Thread(target=lambda: box.append(updater.latest_release()), daemon=True).start()
+
+        def poll(tries=0):
+            if box:
+                self._update_result(box[0], manual)
+            elif tries < 60:
+                self.after(250, lambda: poll(tries + 1))
+            elif manual:
+                self.flash("Couldn't check for updates", C_MUTED)
+        poll()
+
+    def _update_result(self, info, manual, tries=0):
+        if info is None:
+            if manual:
+                self.flash("Couldn't reach GitHub", C_MUTED)
+            return
+        if not updater.is_newer(info["tag"]):
+            if manual:
+                self.flash("You're up to date (v%s)" % VERSION)
+            return
+        if not manual and info["tag"] == self.cfg.get("skipped_version"):
+            return
+        if self.discord_win is not None and not manual and tries < 20:  # don't stack on the Discord pop-up
+            self.after(2000, lambda: self._update_result(info, manual, tries + 1))
+            return
+        self.show_update_prompt(info)
+
+    def show_update_prompt(self, info):
+        if self.update_win is not None:
+            try:
+                self.update_win.lift()
+                self.update_win.focus_force()
+                return
+            except Exception:
+                self.update_win = None
+        win = ctk.CTkToplevel(self)
+        self.update_win = win
+        win.withdraw()
+        win.title("Update available")
+        win.resizable(False, False)
+        win.configure(fg_color=C_MAIN)
+        skip = tk.BooleanVar(value=False)
+
+        def close():
+            self.update_win = None
+            win.destroy()
+
+        def later():
+            # only "Later" saves the checkbox; the X and Esc just close
+            if skip.get():
+                self.cfg["skipped_version"] = info["tag"]
+                self.persist()
+            close()
+
+        def download():
+            self.play("click")
+            webbrowser.open(updater.download_url(info["tag"], IS_WIN))
+
+        def notes():
+            self.play("click")
+            webbrowser.open(info["url"])
+
+        win.protocol("WM_DELETE_WINDOW", close)
+        win.bind("<Escape>", lambda e: close())
+
+        ctk.CTkLabel(win, text="A new version is out", font=ctk.CTkFont(
+            family=self.f_bold.cget("family"), size=20, weight="bold"), text_color=C_WHITE, anchor="w").pack(
+            fill="x", padx=22, pady=(22, 0))
+        ctk.CTkLabel(win, text="Sulphur's Grammar Fixer v%s is available. You have v%s." % (info["tag"], VERSION),
+                     font=self.f_body, text_color=C_TEXT, anchor="w", justify="left", wraplength=400).pack(
+            fill="x", padx=22, pady=(6, 0))
+        ctk.CTkButton(win, text="Download the update", height=44, corner_radius=6,
+                      font=ctk.CTkFont(family=self.f_bold.cget("family"), size=16, weight="bold"),
+                      fg_color=C_BLURPLE, hover_color=C_BLURPLE_HOVER, command=download).pack(
+            fill="x", padx=22, pady=(18, 0))
+        ctk.CTkLabel(win, text="Close this app, extract the new zip and open it. Your settings are kept.",
+                     font=self.f_small, text_color=C_MUTED, anchor="w", justify="left", wraplength=400).pack(
+            fill="x", padx=22, pady=(8, 0))
+        ctk.CTkButton(win, text="What's new", height=30, corner_radius=4, font=self.f_small,
+                      fg_color="#4e5058", hover_color="#6d6f78", command=notes).pack(anchor="w", padx=22, pady=(10, 0))
+        ctk.CTkCheckBox(win, text="Don't remind me about this version", variable=skip, font=self.f_body,
+                        text_color=C_TEXT, fg_color=C_BLURPLE, hover_color=C_BLURPLE_HOVER, border_color="#80848e",
+                        checkbox_width=20, checkbox_height=20, corner_radius=4).pack(anchor="w", padx=22, pady=(16, 0))
+        foot = ctk.CTkFrame(win, fg_color="transparent")
+        foot.pack(fill="x", padx=22, pady=(16, 20))
+        ctk.CTkButton(foot, text="Later", width=100, height=34, corner_radius=4, font=self.f_bold,
+                      fg_color=C_BLURPLE, hover_color=C_BLURPLE_HOVER, command=later).pack(side="right")
+        win.later_cmd, win.download_cmd = later, download
+
+        win.update_idletasks()
+        try:
+            scale = win._get_window_scaling() or 1.0
+            w, h = 440, win.winfo_reqheight() / scale
+            x = self.winfo_rootx() + (self.winfo_width() - w * scale) // 2
+            y = self.winfo_rooty() + (self.winfo_height() - h * scale) // 3
+            win.geometry("%dx%d+%d+%d" % (w, h, max(0, x), max(0, y)))
+        except Exception:
+            pass
+        win.deiconify()
+        win.transient(self)
+        self.play("blip_on")
 
     # ---- Discord invite
 
@@ -690,6 +803,11 @@ class App(ctk.CTk):
         self.button(row, "Remove logo", self.remove_logo, primary=False).pack(side="left", padx=10)
         ctk.CTkFrame(p, height=1, fg_color=C_DIVIDER, corner_radius=0).pack(fill="x", padx=24, pady=(18, 0))
 
+        self.switch_row(p, "Check for updates", "Looks for a newer version on GitHub when the app starts and tells you.", "check_updates")
+        row = ctk.CTkFrame(p, fg_color="transparent")
+        row.pack(fill="x", padx=24, pady=(10, 0))
+        self.button(row, "Check now", lambda: self.start_update_check(manual=True), primary=False).pack(side="left")
+        ctk.CTkLabel(row, text="  You have v%s" % VERSION, font=self.f_small, text_color=C_MUTED).pack(side="left")
         self.switch_row(p, "Button effects", "The ring, sparks and ON / OFF pop when you flip a switch, plus the page transitions.", "effects")
         self.switch_row(p, "Sound effects", "A short sound when you switch things on or off and when you change tabs.", "sounds")
 

@@ -68,6 +68,9 @@ const DEFAULT_ABBREVIATIONS = [
 const DEFAULT_ALWAYS_CAPS = "vc,dm,pm,pc,tv,ai,gpu,cpu,ram,fps,usb,usa,uk,eu,faq,pdf,url,html,css,ui,ux,api,vpn,ssd,hdd,ceo,asap,eta,diy";
 const DEFAULT_CUSTOM_WORDS = "dms=DMs,discord=Discord,youtube=YouTube,iphone=iPhone,github=GitHub,javascript=JavaScript,tiktok=TikTok,ios=iOS,android=Android";
 
+const VERSION = "1.0.3"; // the release build rewrites this from the tag (tools/stamp_version.py)
+const REPO = "Sulphuro/SulphursGrammarFixer";
+const RELEASES_URL = `https://github.com/${REPO}/releases/latest`;
 const DISCORD_INVITE = "https://discord.gg/2WvEp8CCYE";
 const DISCORD_PATH = "M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z";
 
@@ -80,6 +83,17 @@ const settings = definePluginSettings({
         type: OptionType.BOOLEAN,
         description: "Don't show the Discord invite pop-up when Discord starts",
         default: false,
+        hidden: true
+    },
+    checkUpdates: {
+        type: OptionType.BOOLEAN,
+        description: "Check for a newer version when Discord starts and tell me about it",
+        default: true
+    },
+    skippedVersion: {
+        type: OptionType.STRING,
+        description: "Version the update pop-up was dismissed for",
+        default: "",
         hidden: true
     },
     grammarEnabled: {
@@ -833,13 +847,22 @@ const FX_STYLE = `
 .ap-spark{transition:fill .3s;transform-origin:19px 6.5px;}
 .ap-trig.open .ap-spark{animation:ap-twinkle .9s ease-in-out infinite;}
 @keyframes ap-twinkle{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.35) rotate(45deg)}}
+.ap-warn{transform-origin:19px 6.5px;animation:ap-warn-pulse 2.4s ease-in-out infinite;}
+@keyframes ap-warn-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
+.ap-warn-dot{position:absolute;top:-3px;right:-4px;width:13px;height:13px;border-radius:50%;background:#f0b232;color:#1e1f22;font:800 10px/13px sans-serif;text-align:center;pointer-events:none;}
+.ap-upd{display:flex;justify-content:center;align-items:center;margin:0 auto 4px;padding:3px 10px;border:0;background:transparent;cursor:pointer;font:700 13px/1 sans-serif;color:#f0b232;text-shadow:0 1px 4px rgba(0,0,0,.85);}
+.ap-upd:hover{filter:brightness(1.25);}
+.ap-upd-part{display:inline-block;opacity:0;transform:translateY(18px) scale(.25);transition:transform .18s ease-in,opacity .15s ease;transition-delay:calc((2 - var(--i)) * 22ms);}
+.ap-pop.open .ap-upd-part{opacity:1;transform:none;transition:transform .5s cubic-bezier(.34,1.7,.55,1),opacity .22s ease;transition-delay:calc(var(--i) * 55ms + 50ms);}
+.apd-cmd{display:block;width:100%;box-sizing:border-box;margin-top:10px;padding:8px 10px;border-radius:6px;border:1px solid #3a3c43;background:#1e1f22;color:#dbdee1;font:12px Consolas,monospace;}
+.apd-note{margin-top:10px;font-size:13px;line-height:1.4;color:#b5bac1;}
 .ap-pop{position:fixed;z-index:1000;transform:translateX(-50%);padding-bottom:10px;pointer-events:none;color:#b5bac1;--ap-knock:#1e1f22;}
 .ap-pop.open{pointer-events:auto;}
 .ap-pop-in{display:flex;gap:2px;padding:4px 6px;border-radius:14px;background:#1e1f22;border:1px solid #3a3c43;box-shadow:0 10px 28px rgba(0,0,0,.45);transform-origin:50% 100%;opacity:0;transform:translateY(14px) scale(.55);transition:opacity .18s ease,transform .22s cubic-bezier(.4,0,.8,.6);}
 .ap-pop.open .ap-pop-in{opacity:1;transform:none;transition:opacity .2s ease,transform .42s cubic-bezier(.34,1.56,.64,1);}
 .ap-pop-item{display:flex;opacity:0;transform:translateY(18px) scale(.25);transition:transform .18s ease-in,opacity .15s ease;transition-delay:calc((2 - var(--i)) * 22ms);}
 .ap-pop.open .ap-pop-item{opacity:1;transform:none;transition:transform .5s cubic-bezier(.34,1.7,.55,1),opacity .22s ease;transition-delay:calc(var(--i) * 55ms + 50ms);}
-@media (prefers-reduced-motion:reduce){.ap-tune,.apm-body,.apm-msg{animation-duration:.01s}.ap-pop-in,.ap-pop-item,.ap-trig-icon{transition-duration:.01s!important;transition-delay:0s!important}}
+@media (prefers-reduced-motion:reduce){.ap-tune,.apm-body,.apm-msg{animation-duration:.01s}.ap-pop-in,.ap-pop-item,.ap-upd-part,.ap-trig-icon{transition-duration:.01s!important;transition-delay:0s!important}}
 `;
 
 const FX_COLORS = {
@@ -1085,8 +1108,9 @@ function FxButton({ enabled, tooltip, onToggle, variant, children }: {
     );
 }
 
-function TuneButton({ onOpen }: { onOpen?: () => void; }) {
+function TuneButton({ onOpen, badge = true }: { onOpen?: () => void; badge?: boolean; }) {
     const [burst, fire] = useBurst();
+    const upd = useUpdateInfo();
 
     const handleClick = () => {
         if (settings.store.sounds) playClick();
@@ -1105,6 +1129,7 @@ function TuneButton({ onOpen }: { onOpen?: () => void; }) {
                 >
                     <TuneIcon />
                 </span>
+                {badge && upd && <span className="ap-warn-dot" aria-hidden="true">!</span>}
                 <BurstLayer burst={burst} variant="tune" showLabel={false} />
             </span>
         </ChatBarButton>
@@ -1141,21 +1166,31 @@ function AbbrBtn() {
     );
 }
 
-function MainIcon({ active }: { active: boolean; }) {
+function MainIcon({ active, outdated = false }: { active: boolean; outdated?: boolean; }) {
     return (
         <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
             <text x="9" y="19" textAnchor="middle" fontSize="13.5" fontWeight="700" fontFamily="sans-serif" fill="currentColor">Aa</text>
-            <path
-                className="ap-spark"
-                d="M19 2.5l1.1 2.9 2.9 1.1-2.9 1.1L19 10.5l-1.1-2.9L15 6.5l2.9-1.1z"
-                fill={active ? "#43e6a0" : "#80848e"}
-            />
+            {outdated ? (
+                // Discord-style warning badge instead of the star when a newer version exists
+                <g className="ap-warn">
+                    <circle cx="19" cy="6.5" r="4.7" fill="#f0b232" />
+                    <rect x="18.15" y="3.5" width="1.7" height="3.6" rx=".85" fill="#1e1f22" />
+                    <circle cx="19" cy="9.1" r="1" fill="#1e1f22" />
+                </g>
+            ) : (
+                <path
+                    className="ap-spark"
+                    d="M19 2.5l1.1 2.9 2.9 1.1-2.9 1.1L19 10.5l-1.1-2.9L15 6.5l2.9-1.1z"
+                    fill={active ? "#43e6a0" : "#80848e"}
+                />
+            )}
         </svg>
     );
 }
 
 function HoverMenu() {
     const { grammarEnabled, abbreviationsEnabled } = settings.use(["grammarEnabled", "abbreviationsEnabled"]);
+    const upd = useUpdateInfo();
     const trig = useRef<HTMLButtonElement>(null);
     const [mounted, setMounted] = useState(false);
     const [open, setOpen] = useState(false);
@@ -1205,7 +1240,7 @@ function HoverMenu() {
                 onMouseEnter={show}
                 onMouseLeave={() => hide()}
             >
-                <span className="ap-trig-icon"><MainIcon active={grammarEnabled || abbreviationsEnabled} /></span>
+                <span className="ap-trig-icon"><MainIcon active={grammarEnabled || abbreviationsEnabled} outdated={!!upd} /></span>
             </button>
             {mounted && ReactDOM.createPortal(
                 <div
@@ -1214,10 +1249,21 @@ function HoverMenu() {
                     onMouseEnter={show}
                     onMouseLeave={() => hide()}
                 >
+                    {upd && (
+                        <button
+                            className="ap-upd" aria-label="Update available"
+                            title={`Version ${upd.tag} is available (you have ${VERSION}). Click for details.`}
+                            onClick={() => { if (settings.store.sounds) playClick(); hide(0); openUpdatePrompt(upd); }}
+                        >
+                            {["Up", "da", "te"].map((part, i) => (
+                                <span key={i} className="ap-upd-part" style={{ "--i": i } as any}>{part}</span>
+                            ))}
+                        </button>
+                    )}
                     <div className="ap-pop-in">
                         <div className="ap-pop-item" style={{ "--i": 0 } as any}><GrammarBtn /></div>
                         <div className="ap-pop-item" style={{ "--i": 1 } as any}><AbbrBtn /></div>
-                        <div className="ap-pop-item" style={{ "--i": 2 } as any}><TuneButton onOpen={() => hide(0)} /></div>
+                        <div className="ap-pop-item" style={{ "--i": 2 } as any}><TuneButton badge={false} onOpen={() => hide(0)} /></div>
                     </div>
                 </div>,
                 document.body
@@ -1232,7 +1278,7 @@ const ALL_KEYS = [
     "grammarEnabled", "abbreviationsEnabled", "hoverMenu", "effects", "sounds", "volume",
     "capitalize", "addPeriod", "allCapsExclaim", "guessQuestions", "contractions", "fixI", "typos",
     "fixArticles", "fixRepeats", "fixSpacing", "properNouns", "slang", "commas",
-    "alwaysCaps", "customWords", "abbreviationList", "ignorePrefixes", "debug"
+    "alwaysCaps", "customWords", "abbreviationList", "ignorePrefixes", "debug", "checkUpdates"
 ];
 
 const TABS: [string, string][] = [
@@ -1300,12 +1346,16 @@ function DiscordIcon({ size = 22 }: { size?: number; }) {
     );
 }
 
-function openInvite() {
+function openUrl(url: string) {
     try {
         const native = (window as any).VencordNative?.native;
-        if (native?.openExternal) { native.openExternal(DISCORD_INVITE); return; }
+        if (native?.openExternal) { native.openExternal(url); return; }
     } catch { /* fall through */ }
-    window.open(DISCORD_INVITE, "_blank", "noopener");
+    window.open(url, "_blank", "noopener");
+}
+
+function openInvite() {
+    openUrl(DISCORD_INVITE);
 }
 
 let promptOpen = false;
@@ -1352,6 +1402,151 @@ function DiscordSettingsButton() {
     );
 }
 
+// ---------- update check (GitHub releases) ----------
+
+type UpdateInfo = { tag: string; url: string; };
+
+let latestUpdate: UpdateInfo | null = null;
+const updateListeners = new Set<() => void>();
+let updateOpen = false;
+let updateTimer: any = null;
+
+function setLatestUpdate(u: UpdateInfo | null) {
+    latestUpdate = u;
+    updateListeners.forEach(f => f());
+}
+
+function useUpdateInfo(): UpdateInfo | null {
+    const [u, setU] = useState<UpdateInfo | null>(latestUpdate);
+    useEffect(() => {
+        const f = () => setU(latestUpdate);
+        updateListeners.add(f);
+        f();
+        return () => { updateListeners.delete(f); };
+    }, []);
+    return u;
+}
+
+function parseVer(v: string): number[] {
+    const n = (String(v).split("-")[0].match(/\d+/g) || []).map(Number).slice(0, 3);
+    while (n.length < 3) n.push(0);
+    return n;
+}
+
+function isNewer(latest: string, current: string): boolean {
+    const a = parseVer(latest), b = parseVer(current);
+    for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+    return false;
+}
+
+async function fetchLatest(): Promise<UpdateInfo | null> {
+    try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 8000);
+        const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { signal: ctrl.signal });
+        clearTimeout(t);
+        if (!r.ok) return null;
+        const j = await r.json();
+        const tag = String(j.tag_name ?? "").replace(/^v/i, "");
+        if (!tag || j.draft || j.prerelease) return null;
+        return { tag, url: j.html_url || RELEASES_URL };
+    } catch {
+        return null;
+    }
+}
+
+function updateCommand(): string {
+    const raw = "https://raw.githubusercontent.com/" + REPO + "/main/";
+    const windows = /Win/i.test(navigator.platform || navigator.userAgent);
+    return windows
+        ? `irm ${raw}Windows/Discord-Plugin/update.ps1 | iex`
+        : `curl -fsSL ${raw}Mac/Discord-Plugin/update.sh | bash`;
+}
+
+function openUpdatePrompt(info: UpdateInfo) {
+    if (updateOpen) return;
+    updateOpen = true;
+    try {
+        openModal(props => (
+            <UpdateModal info={info} modalProps={{ ...props, onClose: () => { updateOpen = false; props.onClose(); } }} />
+        ));
+    } catch (e) {
+        updateOpen = false;
+        throw e;
+    }
+}
+
+// "new" = a newer version exists, "current" = you're up to date, "offline" = couldn't reach GitHub
+async function checkForUpdate(manual: boolean): Promise<"new" | "current" | "offline"> {
+    const info = await fetchLatest();
+    if (!info) return "offline";
+    if (!isNewer(info.tag, VERSION)) { setLatestUpdate(null); return "current"; }
+    setLatestUpdate(info);
+    if (manual) { openUpdatePrompt(info); return "new"; }
+    if (info.tag === settings.store.skippedVersion) return "new"; // the warning mark stays, the pop-up doesn't
+    // don't stack on the Discord invite pop-up
+    for (let i = 0; i < 20 && (promptOpen || updateOpen); i++) await new Promise(r => setTimeout(r, 1500));
+    if (latestUpdate?.tag === info.tag) openUpdatePrompt(info);
+    return "new";
+}
+
+function scheduleUpdateCheck() {
+    clearTimeout(updateTimer);
+    updateTimer = setTimeout(() => {
+        if (!settings.store.checkUpdates) return;
+        void checkForUpdate(false).catch(() => { });
+    }, 7000);
+}
+
+function UpdateModal({ modalProps, info }: { modalProps: any; info: UpdateInfo; }) {
+    const [skip, setSkip] = useState(false);
+    const [copied, setCopied] = useState(false);
+    const cmd = updateCommand();
+    const windows = /Win/i.test(navigator.platform || navigator.userAgent);
+
+    const copy = async () => {
+        if (settings.store.sounds) playClick();
+        try { await navigator.clipboard.writeText(cmd); setCopied(true); } catch { setCopied(false); }
+    };
+    const later = () => {
+        if (skip) settings.store.skippedVersion = info.tag; // only "Later" saves it, the X and Esc don't
+        modalProps.onClose();
+    };
+
+    return (
+        <ModalRoot {...modalProps} size={ModalSize.SMALL}>
+            <ModalHeader>
+                <span style={{ flex: 1, fontSize: 20, fontWeight: 700, color: "#f2f3f5" }}>Update available</span>
+                <ModalCloseButton onClick={modalProps.onClose} />
+            </ModalHeader>
+            <ModalContent>
+                <div className="apd">
+                    <div className="apd-top">
+                        <div className="apd-logo" style={{ background: "#f0b232", color: "#1e1f22", fontSize: 30, fontWeight: 800 }}>!</div>
+                        <div className="apd-text">Sulphur's Grammar Fixer v{info.tag} is out. You have v{VERSION}.</div>
+                    </div>
+                    <button className="apd-join" onClick={copy}>
+                        {copied ? "Copied! Now paste it" : "Copy the update command"}
+                    </button>
+                    <input className="apd-cmd" readOnly value={cmd} onFocus={e => e.currentTarget.select()} onClick={e => e.currentTarget.select()} />
+                    <div className="apd-note">
+                        Paste it into {windows ? "PowerShell" : "Terminal"} and press Enter, then reload Discord with {windows ? "Ctrl+R" : "Cmd+R"}.
+                        <br />
+                        Or <a onClick={() => openUrl(info.url)} style={{ cursor: "pointer" }}>see what's new</a>.
+                    </div>
+                    <label className="apd-check">
+                        <input type="checkbox" checked={skip} onChange={e => setSkip(e.target.checked)} />
+                        Don't remind me about this version
+                    </label>
+                    <div className="apd-foot">
+                        <button className="apm-btn" onClick={later}>Later</button>
+                    </div>
+                </div>
+            </ModalContent>
+        </ModalRoot>
+    );
+}
+
 function DiscordPromptModal({ modalProps }: { modalProps: any; }) {
     const [dontAsk, setDontAsk] = useState(!!settings.store.hideDiscordPrompt);
 
@@ -1394,6 +1589,7 @@ function SettingsModal({ modalProps }: { modalProps: any; }) {
     const [tab, setTab] = useState("general");
     const [chat, setChat] = useState<{ raw: string; out: string; }[]>([]);
     const [draft, setDraft] = useState("");
+    const [updMsg, setUpdMsg] = useState("");
     const st = settings.store as any;
 
     const resetAll = () => {
@@ -1522,6 +1718,20 @@ function SettingsModal({ modalProps }: { modalProps: any; }) {
                     value={s.ignorePrefixes ?? ""}
                     onChange={e => { st.ignorePrefixes = e.target.value; }}
                 />
+                <SwitchRow k="checkUpdates" variant="tune" title="Check for updates" desc="Looks for a newer version on GitHub when Discord starts and tells you." />
+                <div className="apm-btns" style={{ alignItems: "center" }}>
+                    <button
+                        className="apm-btn grey"
+                        onClick={async () => {
+                            setUpdMsg("Checking...");
+                            const r = await checkForUpdate(true);
+                            setUpdMsg(r === "current" ? `You're up to date (v${VERSION}).` : r === "offline" ? "Couldn't reach GitHub." : "");
+                        }}
+                    >
+                        Check for updates now
+                    </button>
+                    <span className="apm-desc" style={{ marginLeft: 12 }}>{updMsg || `You have v${VERSION}`}</span>
+                </div>
                 <SwitchRow k="debug" variant="tune" title="Debug log" desc="Print what Sulphur's Grammar Fixer does to each message in the console (Ctrl+Shift+I)." />
                 <div className="apm-btns">
                     <button className="apm-btn grey" onClick={resetAll}>Reset everything to default</button>
@@ -1596,10 +1806,12 @@ export default definePlugin({
         el.textContent = FX_STYLE;
         document.head.appendChild(el);
         schedulePrompt();
+        scheduleUpdateCheck();
     },
 
     stop() {
         clearTimeout(promptTimer);
+        clearTimeout(updateTimer);
         document.getElementById("autopolish-fx")?.remove();
         void audioCtx?.close().catch(() => { });
         audioCtx = null;
