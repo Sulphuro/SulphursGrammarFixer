@@ -172,7 +172,6 @@ CONTRACTION_RE = _word_regex(CONTRACTIONS)
 # "its" -> "it's" only when the next word shows it means "it is" / "it has" (its a, its not, its been...)
 # ambiguous words (ill / id / lets) are only fixed when the next word makes the meaning clear
 CONTEXT_RULES = [
-    (re.compile(r"(?<![\w'’])(ill)(?=\s+(?:be|do|go|see|try|make|take|have|get|let|just|call|send|probably|never|always|also|definitely|need|want|tell|show|give|check|pay|wait|meet|come|play|bring|text|message|ask|find|think|miss|stop|start|handle|fix|look)(?![\w'’]))", re.I), "I'll"),
     (re.compile(r"(?<![\w'’])(id)(?=\s+(?:like|love|say|rather|be|have|never|prefer|want|think|guess|imagine|suggest|appreciate|probably|definitely|hate|need|take|give|just|also|always|still)(?![\w'’]))", re.I), "I'd"),
     (re.compile(r"(?<![\w'’])(lets)(?=\s+(?:do|see|get|try|make|not|just|play|talk|start|be|take|keep|all|hope|say|meet|chat|pretend|move|begin|stop|fix|think|figure|win|party|hang|check|look|run|finish|continue|order|eat|watch|go(?!\s+of\b))(?![\w'’]))", re.I), "let's"),
 ]
@@ -246,6 +245,9 @@ SLANG_KEEP_CAPS = {"js", "sum", "em", "ye"}
 SUM_PREV = {"the", "a", "an", "this", "that", "their", "its", "his", "her", "my", "our", "your", "large", "small",
             "whole", "total", "full", "same", "exact", "huge", "tidy", "round", "lump", "one", "no"}
 SUM_NEXT = {"of", "up", "total", "is", "was", "are", "were", "to", "from", "over", "and"}
+ILL_PREV = {"feel", "feels", "felt", "feeling", "am", "is", "are", "was", "were", "be", "been", "being", "get", "gets", "got", "getting", "become", "becomes", "became", "fall", "falls", "fell", "so", "very", "too", "really", "look", "looks", "looked", "seem", "seems", "seemed", "sound", "sounds", "quite", "pretty", "mentally", "terminally", "critically", "seriously", "gravely", "deathly", "the", "an", "his", "her", "their", "my", "your", "our", "he", "she", "they", "we", "you", "it", "who", "that", "how", "i'm", "im", "he's", "she's", "it's", "they're", "we're", "you're"}
+ILL_NEXT = {"person", "people", "health", "effects", "fortune", "omen", "wind", "feeling", "feelings", "will", "treatment", "at", "ease"}
+ILL_RE = re.compile(r"(?<![\w'’])ill(?![\w'’])", re.I)
 EM_NEXT = {"dash", "dashes", "space", "spaces"}
 JS_NEXT = {"is", "was", "are", "has", "file", "files", "code", "framework", "library", "project", "error", "script", "scripts", "bundle", "module", "runtime"}
 
@@ -258,6 +260,15 @@ def _prev_word(s, pos):
 def _next_word(s, pos):
     m = re.match(r"\W*([\w'’]+)", s[pos:])
     return m.group(1).lower() if m else ""
+
+
+def fix_ill(text):
+    """ill -> I'll, except when it clearly means sick (feel ill, an ill person)."""
+    def rep(m):
+        if _prev_word(text, m.start()) in ILL_PREV or _next_word(text, m.end()) in ILL_NEXT:
+            return m.group(0)
+        return match_case(m.group(0), "I'll")
+    return ILL_RE.sub(rep, text)
 
 
 def fix_slang(text):
@@ -481,6 +492,7 @@ def fix_words(text, c):
     if c["contractions"]:
         text = CONTRACTION_RE.sub(lambda m: match_case(m.group(0), CONTRACTIONS[m.group(0).lower()]), text)
         text = ITS_RE.sub(lambda m: match_case(m.group(0), "it's"), text)
+        text = fix_ill(text)
         for _re, _repl in CONTEXT_RULES:
             text = _re.sub(lambda m, r=_repl: match_case(m.group(0), r), text)
     if c["fix_i"]:

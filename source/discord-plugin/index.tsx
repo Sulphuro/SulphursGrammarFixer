@@ -292,7 +292,6 @@ const CONTRACTION_RE = buildWordRegex(Object.keys(CONTRACTIONS));
 // "its" -> "it's" only when the next word shows it means "it is" / "it has" (its a, its not, its been...)
 // ambiguous words (ill / id / lets) are only fixed when the next word makes the meaning clear
 const CONTEXT_RULES: [RegExp, string][] = [
-    [/(?<![\w'’])(ill)(?=\s+(?:be|do|go|see|try|make|take|have|get|let|just|call|send|probably|never|always|also|definitely|need|want|tell|show|give|check|pay|wait|meet|come|play|bring|text|message|ask|find|think|miss|stop|start|handle|fix|look)(?![\w'’]))/gi, "I'll"],
     [/(?<![\w'’])(id)(?=\s+(?:like|love|say|rather|be|have|never|prefer|want|think|guess|imagine|suggest|appreciate|probably|definitely|hate|need|take|give|just|also|always|still)(?![\w'’]))/gi, "I'd"],
     [/(?<![\w'’])(lets)(?=\s+(?:do|see|get|try|make|not|just|play|talk|start|be|take|keep|all|hope|say|meet|chat|pretend|move|begin|stop|fix|think|figure|win|party|hang|check|look|run|finish|continue|order|eat|watch|go(?!\s+of\b))(?![\w'’]))/gi, "let's"],
 ];
@@ -373,6 +372,9 @@ const SLANG_KEEP_CAPS = new Set(["js", "sum", "em", "ye"]);
 const SUM_PREV = new Set(["the", "a", "an", "this", "that", "their", "its", "his", "her", "my", "our", "your", "large", "small",
     "whole", "total", "full", "same", "exact", "huge", "tidy", "round", "lump", "one", "no"]);
 const SUM_NEXT = new Set(["of", "up", "total", "is", "was", "are", "were", "to", "from", "over", "and"]);
+const ILL_PREV = new Set(["feel", "feels", "felt", "feeling", "am", "is", "are", "was", "were", "be", "been", "being", "get", "gets", "got", "getting", "become", "becomes", "became", "fall", "falls", "fell", "so", "very", "too", "really", "look", "looks", "looked", "seem", "seems", "seemed", "sound", "sounds", "quite", "pretty", "mentally", "terminally", "critically", "seriously", "gravely", "deathly", "the", "an", "his", "her", "their", "my", "your", "our", "he", "she", "they", "we", "you", "it", "who", "that", "how", "i'm", "im", "he's", "she's", "it's", "they're", "we're", "you're"]);
+const ILL_NEXT = new Set(["person", "people", "health", "effects", "fortune", "omen", "wind", "feeling", "feelings", "will", "treatment", "at", "ease"]);
+const ILL_RE = /(?<![\w'’])ill(?![\w'’])/gi;
 const EM_NEXT = new Set(["dash", "dashes", "space", "spaces"]);
 const JS_NEXT = new Set(["is", "was", "are", "has", "file", "files", "code", "framework", "library", "project", "error", "script", "scripts", "bundle", "module", "runtime"]);
 
@@ -384,6 +386,14 @@ function prevWord(s: string, pos: number): string {
 function nextWord(s: string, pos: number): string {
     const m = s.slice(pos).match(/^\W*([\w'’]+)/);
     return m ? m[1].toLowerCase() : "";
+}
+
+// ill -> I'll, except when it clearly means sick (feel ill, an ill person)
+function fixIll(text: string): string {
+    return text.replace(ILL_RE, (w: string, offset: number, str: string) => {
+        if (ILL_PREV.has(prevWord(str, offset)) || ILL_NEXT.has(nextWord(str, offset + w.length))) return w;
+        return matchCase(w, "I'll");
+    });
 }
 
 function fixSlang(text: string): string {
@@ -606,6 +616,7 @@ function fixWords(text: string): string {
     if (s.contractions) {
         text = text.replace(CONTRACTION_RE, m => matchCase(m, CONTRACTIONS[m.toLowerCase()]));
         text = text.replace(ITS_RE, m => matchCase(m, "it's"));
+        text = fixIll(text);
         for (const [re, repl] of CONTEXT_RULES) text = text.replace(re, m => matchCase(m, repl));
     }
     if (s.fixI) {
