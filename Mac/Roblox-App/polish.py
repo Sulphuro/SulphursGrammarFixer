@@ -239,7 +239,7 @@ def expand_abbreviations(text, cfg):
 # ---------------------------------------------------------------- slang + smart grammar (beta)
 # BEGIN-BETA
 SLANG = {"js": "just", "ima": "I'm going to", "sum": "something", "em": "them", "smt": "something",
-         "yh": "yeah", "ye": "yeah", "gng": "gang", "d2": "D2", "whatevs": "whatever", "lwk": "low-key"}
+         "yh": "yeah", "ye": "yeah", "gng": "gang", "d2": "D2", "whatevs": "whatever", "lwk": "low-key", "till": "until", "til": "until"}
 SLANG_RE = re.compile(r"(?<![\w'’./@#-])(" + "|".join(SLANG) + r")(?![\w'’/-]|\.\w)", re.I)
 SLANG_KEEP_CAPS = {"js", "sum", "em", "ye"}
 SUM_PREV = {"the", "a", "an", "this", "that", "their", "its", "his", "her", "my", "our", "your", "large", "small",
@@ -249,6 +249,7 @@ ILL_PREV = {"feel", "feels", "felt", "feeling", "am", "is", "are", "was", "were"
 ILL_NEXT = {"person", "people", "health", "effects", "fortune", "omen", "wind", "feeling", "feelings", "will", "treatment", "at", "ease"}
 ILL_RE = re.compile(r"(?<![\w'’])ill(?![\w'’])", re.I)
 EM_NEXT = {"dash", "dashes", "space", "spaces"}
+TILL_PREV = {"the", "a", "an", "cash", "to", "my", "your", "our", "their", "his", "her", "this", "that"}
 JS_NEXT = {"is", "was", "are", "has", "file", "files", "code", "framework", "library", "project", "error", "script", "scripts", "bundle", "module", "runtime"}
 
 
@@ -281,6 +282,8 @@ def fix_slang(text):
         if k == "sum" and (prev in SUM_PREV or nxt in SUM_NEXT or re.match(r"\s*\d", text[m.end():])):
             return w
         if k == "em" and (nxt in EM_NEXT or re.search(r"\d\s*$", text[:m.start()])):
+            return w
+        if k in ("till", "til") and prev in TILL_PREV:
             return w
         if k == "js" and nxt in JS_NEXT:
             return w
