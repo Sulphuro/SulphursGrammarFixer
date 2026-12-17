@@ -188,14 +188,58 @@ if pgrep -f "/$DISCORD_NAME.app/" >/dev/null 2>&1; then
     pkill -f "/$DISCORD_NAME.app/" >/dev/null 2>&1
     sleep 1
 fi
-DEFAULT_INJECT="y"; [ -f "$INJECTED_FILE" ] && DEFAULT_INJECT="n"
+# The copy of Discord that really runs lives in ~/Library/Application Support/discord/app-<version>/
+case "$DISCORD_NAME" in
+    "Discord PTB")    SUPPORT_NAME="discordptb" ;;
+    "Discord Canary") SUPPORT_NAME="discordcanary" ;;
+    *)                SUPPORT_NAME="discord" ;;
+esac
+REAL_APP="$(ls -dt "$HOME/Library/Application Support/$SUPPORT_NAME"/app-*/Discord*.app 2>/dev/null | head -1)"
+[ -n "$REAL_APP" ] && good "Discord's real app: $REAL_APP" || warn "Couldn't find Discord's real app folder (open Discord once so it finishes installing)."
+RES="$REAL_APP/Contents/Resources"
+
+# already patched to THIS build? then there is nothing to do
+PATCHED_HERE=0
+if [ -f "$RES/_app.asar" ] && [ -f "$RES/app.asar" ] && grep -aqF "$VENCORD/dist/patcher.js" "$RES/app.asar" 2>/dev/null; then PATCHED_HERE=1; fi
+DEFAULT_INJECT="y"; [ "$PATCHED_HERE" = "1" ] && DEFAULT_INJECT="n"
 echo
-say "   Patching Discord with Vencord is only needed the FIRST time."
-say "   If you can already see a 'Vencord' section in Discord's settings, answer N."
+if [ "$PATCHED_HERE" = "1" ]; then
+    good "Discord is already patched to load this Vencord build."
+else
+    if [ -f "$RES/_app.asar" ]; then warn "Discord is patched, but NOT to this build (probably an older Vencord). Patching again fixes that."; fi
+    say "   Discord has to be patched so it loads the Vencord we just built."
+fi
 if ask "   Run the Vencord patcher now?" "$DEFAULT_INJECT"; then
-    warn "The Vencord installer opens next: pick your Discord (arrow keys + Enter) and choose Install / Patch."
-    warn "If macOS says Terminal needs permission to modify apps, allow it in System Settings > Privacy & Security > App Management."
-    pnpm inject || fail "The Vencord patcher reported a problem (see above)."
+    # macOS protects apps from being changed. Terminal needs "App Management" permission, otherwise the
+    # patch fails with "operation not permitted" and the plugin never shows up.
+    if [ -n "$REAL_APP" ] && [ -f "$RES/app.asar" ]; then
+        if mv "$RES/app.asar" "$RES/app.asar.sgf-permtest" 2>/dev/null; then
+            mv "$RES/app.asar.sgf-permtest" "$RES/app.asar"
+        else
+            echo
+            echo "${c_red}  macOS is blocking Terminal from changing Discord ('operation not permitted').${c_off}"
+            echo "${c_yellow}  Fix (30 seconds):${c_off}"
+            echo "   1. System Settings > Privacy & Security > App Management  (I'm opening it)"
+            echo "   2. Switch ON Terminal (not listed? click + and add /System/Applications/Utilities/Terminal.app)"
+            echo "   3. Quit Terminal completely with Cmd+Q, open it again and run this installer again."
+            open "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles" >/dev/null 2>&1
+            fail "Terminal doesn't have App Management permission yet."
+        fi
+    fi
+    warn "The Vencord installer opens next: press Enter on your Discord (it may say [Vencord Installed], that's fine)."
+    INJECT_OUT="$(mktemp /tmp/sgf-inject.XXXXXX)"
+    if command -v script >/dev/null 2>&1; then script -q "$INJECT_OUT" pnpm inject; else pnpm inject; : > "$INJECT_OUT"; fi
+    # Vencord's installer prints errors but still exits with 0, so read what it printed
+    if grep -a -qiE "ERROR|Failed|operation not permitted|permission denied" "$INJECT_OUT"; then
+        if grep -a -qiE "operation not permitted|permission denied" "$INJECT_OUT"; then
+            echo "${c_yellow}  macOS blocked the patch: switch on Terminal under System Settings > Privacy & Security > App Management,${c_off}"
+            echo "${c_yellow}  quit Terminal with Cmd+Q, open it again and run this installer again.${c_off}"
+            open "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles" >/dev/null 2>&1
+        fi
+        rm -f "$INJECT_OUT"
+        fail "The Vencord patcher reported an error (see above), so Discord was NOT patched."
+    fi
+    rm -f "$INJECT_OUT"
     echo yes > "$INJECTED_FILE"
     good "Discord patched"
 fi

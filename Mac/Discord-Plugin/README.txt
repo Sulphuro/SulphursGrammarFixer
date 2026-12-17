@@ -26,3 +26,10 @@ Updating the plugin later: replace plugin/index.tsx and run the installer again.
 To remove it: Remove-Discord-Plugin.command
 
 Made by Sulphur - https://www.tiktok.com/@sulphur.ae
+
+
+If the plugin doesn't show up in Discord
+----------------------------------------
+macOS must allow Terminal to modify apps:
+System Settings > Privacy & Security > App Management > switch ON Terminal
+(Cmd+Q Terminal, reopen it, run the installer again). The installer checks this for you.
