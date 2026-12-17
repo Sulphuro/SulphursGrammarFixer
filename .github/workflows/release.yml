@@ -92,6 +92,7 @@ jobs:
           python3 tools/sync.py
           mkdir out
           cp source/discord-plugin/index.tsx out/sulphursGrammarFixer-index.tsx
+          cp source/discord-plugin/native.ts out/sulphursGrammarFixer-native.ts
           (cd Windows/Discord-Plugin && zip -r ../../out/Discord-Plugin-Windows.zip .)
           (cd Mac/Discord-Plugin && zip -r ../../out/Discord-Plugin-Mac.zip .)
       - uses: actions/upload-artifact@v4
@@ -121,6 +122,6 @@ jobs:
             | **Discord plugin** (installs it for you) | `Discord-Plugin-Windows.zip` | `Discord-Plugin-Mac.zip` |
             | **Roblox grammar fixer** (the app) | `Roblox-App-Windows.zip` | `Roblox-App-Mac.zip` (Apple Silicon) |
 
-            Plus `sulphursGrammarFixer-index.tsx`, just the plugin file, for manual installs.
+            Plus `sulphursGrammarFixer-index.tsx` and `sulphursGrammarFixer-native.ts`, the two plugin files, for manual installs (put both in the same folder, named index.tsx and native.ts).
 
             Join the Discord for updates: https://discord.gg/2WvEp8CCYE

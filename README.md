@@ -28,14 +28,14 @@ Needs nothing installed first. The installer sets up Git, Node.js, pnpm, Discord
 
 Then in Discord: **Settings > Vencord > Plugins > Sulphur's Grammar Fixer**.
 
-**Updating the plugin** (grabs the newest version and rebuilds Vencord, no re-patching needed), then press Ctrl+R (Mac: Cmd+R) in Discord:
+**Updating the plugin:** when a new version is out, the plugin shows a yellow warning mark and an **Update now** button that downloads it and rebuilds Vencord for you. If you'd rather do it by hand (this also installs the helper behind that button), use the scripts below, then quit and reopen Discord:
 
 - **Windows:** double-click `Update-Discord-Plugin.bat`, or in PowerShell:
   `irm https://raw.githubusercontent.com/Sulphuro/SulphursGrammarFixer/main/Windows/Discord-Plugin/update.ps1 | iex`
 - **Mac:** double-click `Update-Discord-Plugin.command`, or in Terminal:
   `curl -fsSL https://raw.githubusercontent.com/Sulphuro/SulphursGrammarFixer/main/Mac/Discord-Plugin/update.sh | bash`
 
-Manual install: copy `source/discord-plugin/index.tsx` to `Vencord/src/userplugins/sulphursGrammarFixer/index.tsx`, then run `pnpm build` and `pnpm inject`.
+Manual install: copy `source/discord-plugin/index.tsx` and `source/discord-plugin/native.ts` into `Vencord/src/userplugins/sulphursGrammarFixer/`, then run `pnpm build` and `pnpm inject`. (`native.ts` is optional; it powers the **Update now** button in the update pop-up.)
 
 ## Roblox grammar fixer
 

@@ -328,6 +328,9 @@ try {
         New-Item -ItemType Directory -Force -Path $dest | Out-Null
         Get-ChildItem -LiteralPath $dest -Filter "index.*" -ErrorAction SilentlyContinue | Remove-Item -Force
         Copy-Item -LiteralPath $pluginSource -Destination (Join-Path $dest "index.tsx") -Force
+        # native.ts powers the "Update now" button (optional: the plugin works without it)
+        $nativeSource = Join-Path $here "plugin\native.ts"
+        if (Test-Path -LiteralPath $nativeSource) { Copy-Item -LiteralPath $nativeSource -Destination (Join-Path $dest "native.ts") -Force }
         Good ("Plugin copied to src\userplugins\" + $pluginFolder)
     }
 

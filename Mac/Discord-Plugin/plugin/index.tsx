@@ -832,6 +832,7 @@ const FX_STYLE = `
 .apd-join{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:0;border-radius:6px;padding:12px 16px;background:#5865f2;color:#fff;font-size:16px;font-weight:700;cursor:pointer;transition:transform .15s,filter .15s,box-shadow .2s;}
 .apd-join:hover{filter:brightness(1.12);transform:translateY(-2px);box-shadow:0 6px 14px rgba(0,0,0,.3);}
 .apd-join:active{transform:scale(.97);}
+.apd-join:disabled{opacity:.7;cursor:wait;transform:none;filter:none;box-shadow:none;}
 .apd-check{display:flex;align-items:center;gap:10px;margin:16px 0 4px;font-size:14px;color:#dbdee1;cursor:pointer;user-select:none;}
 .apd-check input{width:18px;height:18px;accent-color:#5865f2;cursor:pointer;margin:0;}
 .apd-foot{display:flex;justify-content:flex-end;gap:10px;margin-top:18px;}
@@ -1455,6 +1456,21 @@ async function fetchLatest(): Promise<UpdateInfo | null> {
     }
 }
 
+type NativeApi = {
+    updatePlugin: () => Promise<{ ok: boolean; error?: string; nativeChanged?: boolean; }>;
+    restart: () => Promise<void>;
+};
+
+// the helper that lives in native.ts (only there once native.ts has been installed next to index.tsx)
+function getNative(): NativeApi | null {
+    try {
+        const n = (window as any).VencordNative?.pluginHelpers?.["Sulphur's Grammar Fixer"];
+        return n && typeof n.updatePlugin === "function" ? n : null;
+    } catch {
+        return null;
+    }
+}
+
 function updateCommand(): string {
     const raw = "https://raw.githubusercontent.com/" + REPO + "/main/";
     const windows = /Win/i.test(navigator.platform || navigator.userAgent);
@@ -1499,8 +1515,14 @@ function scheduleUpdateCheck() {
 }
 
 function UpdateModal({ modalProps, info }: { modalProps: any; info: UpdateInfo; }) {
+    // Escape / clicking outside close the modal without calling onClose, so reset the flag when it goes away
+    useEffect(() => () => { updateOpen = false; }, []);
     const [skip, setSkip] = useState(false);
     const [copied, setCopied] = useState(false);
+    const [phase, setPhase] = useState<"idle" | "working" | "done" | "error">("idle");
+    const [err, setErr] = useState("");
+    const [needsRestart, setNeedsRestart] = useState(false);
+    const native = getNative();
     const cmd = updateCommand();
     const windows = /Win/i.test(navigator.platform || navigator.userAgent);
 
@@ -1512,6 +1534,25 @@ function UpdateModal({ modalProps, info }: { modalProps: any; info: UpdateInfo; 
         if (skip) settings.store.skippedVersion = info.tag; // only "Later" saves it, the X and Esc don't
         modalProps.onClose();
     };
+    const updateNow = async () => {
+        if (!native || phase === "working") return;
+        if (settings.store.sounds) playClick();
+        setPhase("working");
+        setErr("");
+        try {
+            const r = await native.updatePlugin();
+            if (r?.ok) { setNeedsRestart(!!r.nativeChanged); setPhase("done"); setLatestUpdate(null); }
+            else { setErr(r?.error || "Something went wrong."); setPhase("error"); }
+        } catch (e: any) {
+            setErr(String(e?.message ?? e)); setPhase("error");
+        }
+    };
+    const finish = () => {
+        if (settings.store.sounds) playClick();
+        if (needsRestart && native) void native.restart();
+        else location.reload();
+    };
+    const showCommand = !native || phase === "error";
 
     return (
         <ModalRoot {...modalProps} size={ModalSize.SMALL}>
@@ -1525,14 +1566,32 @@ function UpdateModal({ modalProps, info }: { modalProps: any; info: UpdateInfo; 
                         <div className="apd-logo" style={{ background: "#f0b232", color: "#1e1f22", fontSize: 30, fontWeight: 800 }}>!</div>
                         <div className="apd-text">Sulphur's Grammar Fixer v{info.tag} is out. You have v{VERSION}.</div>
                     </div>
-                    <button className="apd-join" onClick={copy}>
-                        {copied ? "Copied! Now paste it" : "Copy the update command"}
-                    </button>
-                    <input className="apd-cmd" readOnly value={cmd} onFocus={e => e.currentTarget.select()} onClick={e => e.currentTarget.select()} />
+                    {native && phase !== "done" && (
+                        <button className="apd-join" disabled={phase === "working"} onClick={updateNow}>
+                            {phase === "working" ? "Updating... about a minute" : phase === "error" ? "Try again" : "Update now"}
+                        </button>
+                    )}
+                    {phase === "done" && (
+                        <button className="apd-join" onClick={finish}>
+                            {needsRestart ? "Updated! Restart Discord" : "Updated! Reload Discord"}
+                        </button>
+                    )}
+                    {phase === "error" && <div className="apd-note" style={{ color: "#f23f43" }}>{err}</div>}
+                    {showCommand && (
+                        <>
+                            <button className="apd-join" style={{ marginTop: 10, background: "#4e5058" }} onClick={copy}>
+                                {copied ? "Copied! Now paste it" : "Copy the update command instead"}
+                            </button>
+                            <input className="apd-cmd" readOnly value={cmd} onFocus={e => e.currentTarget.select()} onClick={e => e.currentTarget.select()} />
+                            <div className="apd-note">
+                                Paste it into {windows ? "PowerShell" : "Terminal"} and press Enter, then {native ? "reload" : "restart"} Discord.
+                                {!native && " After that, the Update now button works from then on."}
+                            </div>
+                        </>
+                    )}
+                    {phase === "working" && <div className="apd-note">Building the new version. Keep Discord open.</div>}
                     <div className="apd-note">
-                        Paste it into {windows ? "PowerShell" : "Terminal"} and press Enter, then reload Discord with {windows ? "Ctrl+R" : "Cmd+R"}.
-                        <br />
-                        Or <a onClick={() => openUrl(info.url)} style={{ cursor: "pointer" }}>see what's new</a>.
+                        <a onClick={() => openUrl(info.url)} style={{ cursor: "pointer" }}>See what's new</a>
                     </div>
                     <label className="apd-check">
                         <input type="checkbox" checked={skip} onChange={e => setSkip(e.target.checked)} />
@@ -1548,6 +1607,7 @@ function UpdateModal({ modalProps, info }: { modalProps: any; info: UpdateInfo; 
 }
 
 function DiscordPromptModal({ modalProps }: { modalProps: any; }) {
+    useEffect(() => () => { promptOpen = false; }, []); // also when closed with Escape
     const [dontAsk, setDontAsk] = useState(!!settings.store.hideDiscordPrompt);
 
     const understood = () => {

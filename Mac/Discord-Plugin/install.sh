@@ -159,6 +159,8 @@ else
     mkdir -p "$DEST"
     rm -f "$DEST"/index.* 2>/dev/null
     cp "$PLUGIN_SRC" "$DEST/index.tsx" || fail "Couldn't copy the plugin."
+    # native.ts powers the "Update now" button (optional: the plugin works without it)
+    if [ -f "$HERE/plugin/native.ts" ]; then cp "$HERE/plugin/native.ts" "$DEST/native.ts" || warn "Couldn't copy native.ts (the Update now button won't work)."; fi
     good "Plugin copied to src/userplugins/$PLUGIN_DIR_NAME"
 fi
 

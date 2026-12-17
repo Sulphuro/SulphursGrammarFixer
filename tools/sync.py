@@ -10,6 +10,7 @@ import shutil
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_PLUGIN = os.path.join(ROOT, "source", "discord-plugin", "index.tsx")
+SRC_NATIVE = os.path.join(ROOT, "source", "discord-plugin", "native.ts")
 SRC_APP = os.path.join(ROOT, "source", "roblox-app")
 
 
@@ -18,6 +19,7 @@ def sync():
         dest = os.path.join(ROOT, osname, "Discord-Plugin", "plugin")
         os.makedirs(dest, exist_ok=True)
         shutil.copyfile(SRC_PLUGIN, os.path.join(dest, "index.tsx"))
+        shutil.copyfile(SRC_NATIVE, os.path.join(dest, "native.ts"))
 
         app = os.path.join(ROOT, osname, "Roblox-App")
         os.makedirs(app, exist_ok=True)

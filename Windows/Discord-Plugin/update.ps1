@@ -13,6 +13,8 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 
 $url = $env:SGF_URL
 if (-not $url) { $url = "https://raw.githubusercontent.com/Sulphuro/SulphursGrammarFixer/main/source/discord-plugin/index.tsx" }
+$nativeUrl = $env:SGF_NATIVE_URL
+if (-not $nativeUrl) { $nativeUrl = "https://raw.githubusercontent.com/Sulphuro/SulphursGrammarFixer/main/source/discord-plugin/native.ts" }
 $pluginDirName = "sulphursGrammarFixer"
 $pathFile = Join-Path $env:APPDATA "SulphursGrammarFixerInstaller\vencord_path.txt"
 
@@ -72,18 +74,32 @@ function Run-Update {
     if (-not (Select-String -LiteralPath $tmp -Pattern "Sulphur's Grammar Fixer" -SimpleMatch -Quiet)) { Die "The downloaded file doesn't look like the plugin, so I didn't use it."; return }
     Good ("Downloaded (" + (Get-Item -LiteralPath $tmp).Length + " bytes)")
 
+    # the helper that powers the "Update now" button (optional)
+    $tmpNative = Join-Path $env:TEMP "sgf-plugin-native.ts"
+    $haveNative = $false
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri $nativeUrl -OutFile $tmpNative
+        if (Select-String -LiteralPath $tmpNative -Pattern "updatePlugin" -SimpleMatch -Quiet) { $haveNative = $true }
+    } catch {}
+
     $destDir = Join-Path $vencord ("src\userplugins\" + $pluginDirName)
     $dest = Join-Path $destDir "index.tsx"
-    if ((Test-Path -LiteralPath $dest) -and (-not $Force)) {
-        if ((Get-FileHash -LiteralPath $tmp).Hash -eq (Get-FileHash -LiteralPath $dest).Hash) {
-            Good "You already have the newest version. (Use -Force to rebuild anyway.)"
-            Remove-Item -LiteralPath $tmp -Force
-            return
-        }
+    $destNative = Join-Path $destDir "native.ts"
+    $same = (Test-Path -LiteralPath $dest) -and ((Get-FileHash -LiteralPath $tmp).Hash -eq (Get-FileHash -LiteralPath $dest).Hash)
+    if ($same -and $haveNative) {
+        $same = (Test-Path -LiteralPath $destNative) -and ((Get-FileHash -LiteralPath $tmpNative).Hash -eq (Get-FileHash -LiteralPath $destNative).Hash)
+    }
+    if ($same -and (-not $Force)) {
+        Good "You already have the newest version. (Use -Force to rebuild anyway.)"
+        Remove-Item -LiteralPath $tmp -Force
+        if (Test-Path -LiteralPath $tmpNative) { Remove-Item -LiteralPath $tmpNative -Force }
+        return
     }
     New-Item -ItemType Directory -Force -Path $destDir | Out-Null
     Copy-Item -LiteralPath $tmp -Destination $dest -Force
+    if ($haveNative) { Copy-Item -LiteralPath $tmpNative -Destination $destNative -Force }
     Remove-Item -LiteralPath $tmp -Force
+    if (Test-Path -LiteralPath $tmpNative) { Remove-Item -LiteralPath $tmpNative -Force }
     Good "Plugin file updated"
 
     Say "Rebuilding Vencord (this takes a minute)..."
@@ -98,7 +114,8 @@ function Run-Update {
     } finally { Pop-Location }
     Good "Build finished"
     Write-Host ""
-    Write-Host "Done! Reload Discord with Ctrl+R (or restart it) to get the new version." -ForegroundColor Green
+    Write-Host "Done! Quit Discord completely (right-click its tray icon > Quit) and open it again to get the new version." -ForegroundColor Green
+    Write-Host "After that, the Update now button in the update pop-up does this for you."
 }
 
 try { Run-Update } catch { Write-Host "[fail] $($_.Exception.Message)" -ForegroundColor Red }
