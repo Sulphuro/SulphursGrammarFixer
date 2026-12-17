@@ -33,3 +33,10 @@ If the plugin doesn't show up in Discord
 macOS must allow Terminal to modify apps:
 System Settings > Privacy & Security > App Management > switch ON Terminal
 (Cmd+Q Terminal, reopen it, run the installer again). The installer checks this for you.
+
+
+Updating later
+--------------
+Double-click Update-Discord-Plugin.command, or in Terminal:
+  curl -fsSL https://raw.githubusercontent.com/Sulphuro/SulphursGrammarFixer/main/Mac/Discord-Plugin/update.sh | bash
+Then press Cmd+R in Discord.

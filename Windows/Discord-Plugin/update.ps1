@@ -1,0 +1,88 @@
+# Sulphur's Grammar Fixer - updates the Discord plugin to the newest version (Windows PowerShell)
+#
+#   powershell -ExecutionPolicy Bypass -File update.ps1            update + rebuild
+#   powershell -ExecutionPolicy Bypass -File update.ps1 -Force     rebuild even if already newest
+#   irm https://raw.githubusercontent.com/Sulphuro/SulphursGrammarFixer/main/Windows/Discord-Plugin/update.ps1 | iex
+#
+# It downloads the newest plugin file, puts it into your Vencord folder and rebuilds Vencord.
+# Discord does not need to be patched again. Just reload it afterwards (Ctrl+R).
+$Force = ($args -contains "-Force")
+
+$ErrorActionPreference = "Stop"
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
+
+$url = $env:SGF_URL
+if (-not $url) { $url = "https://raw.githubusercontent.com/Sulphuro/SulphursGrammarFixer/main/source/discord-plugin/index.tsx" }
+$pluginDirName = "sulphursGrammarFixer"
+$pathFile = Join-Path $env:APPDATA "SulphursGrammarFixerInstaller\vencord_path.txt"
+
+function Say($t)  { Write-Host "[update] $t" -ForegroundColor Cyan }
+function Good($t) { Write-Host "[ ok ] $t" -ForegroundColor Green }
+function Die($t)  { Write-Host "[fail] $t" -ForegroundColor Red; Write-Host "       Nothing was broken. You can run this again."; return }
+
+# programs that were installed recently may not be in this window's PATH yet
+$machine = [Environment]::GetEnvironmentVariable("Path", "Machine")
+$user = [Environment]::GetEnvironmentVariable("Path", "User")
+$env:Path = $machine + ";" + $user
+foreach ($extra in @("C:\Program Files\nodejs", "C:\Program Files\Git\cmd", (Join-Path $env:APPDATA "npm"))) {
+    if ((Test-Path -LiteralPath $extra) -and ($env:Path -notlike ("*" + $extra + "*"))) { $env:Path = $env:Path + ";" + $extra }
+}
+
+function Test-Vencord($dir) {
+    if (-not $dir) { return $false }
+    $pkg = Join-Path $dir "package.json"
+    if (-not (Test-Path -LiteralPath $pkg)) { return $false }
+    if (-not (Test-Path -LiteralPath (Join-Path $dir "src\plugins"))) { return $false }
+    return [bool](Select-String -LiteralPath $pkg -Pattern '"name"\s*:\s*"vencord"' -Quiet)
+}
+
+function Run-Update {
+    if (-not (Get-Command pnpm -ErrorAction SilentlyContinue)) { Die "pnpm is missing. Run the installer (Install-Discord-Plugin.bat) once first."; return }
+
+    Say "Looking for your Vencord folder..."
+    $candidates = @()
+    if (Test-Path -LiteralPath $pathFile) { $candidates += (Get-Content -LiteralPath $pathFile -Raw).Trim() }
+    foreach ($base in @("$env:USERPROFILE\Documents", "$env:USERPROFILE\Desktop", "$env:USERPROFILE\Downloads", "$env:USERPROFILE", "$env:USERPROFILE\source\repos", "C:\", "D:\")) {
+        foreach ($name in @("Vencord", "vencord", "Vencord-main", "Vencord-source")) { $candidates += (Join-Path $base $name) }
+    }
+    $vencord = $null
+    foreach ($c in $candidates) { if (Test-Vencord $c) { $vencord = $c; break } }
+    if (-not $vencord) { Die "Couldn't find your Vencord folder. Run the installer once first (Install-Discord-Plugin.bat)."; return }
+    Good "Vencord: $vencord"
+
+    Say "Downloading the newest plugin..."
+    $tmp = Join-Path $env:TEMP "sgf-plugin-index.tsx"
+    try { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $tmp } catch { Die "Download failed. Check your internet connection."; return }
+    if (-not (Select-String -LiteralPath $tmp -Pattern "Sulphur's Grammar Fixer" -SimpleMatch -Quiet)) { Die "The downloaded file doesn't look like the plugin, so I didn't use it."; return }
+    Good ("Downloaded (" + (Get-Item -LiteralPath $tmp).Length + " bytes)")
+
+    $destDir = Join-Path $vencord ("src\userplugins\" + $pluginDirName)
+    $dest = Join-Path $destDir "index.tsx"
+    if ((Test-Path -LiteralPath $dest) -and (-not $Force)) {
+        if ((Get-FileHash -LiteralPath $tmp).Hash -eq (Get-FileHash -LiteralPath $dest).Hash) {
+            Good "You already have the newest version. (Use -Force to rebuild anyway.)"
+            Remove-Item -LiteralPath $tmp -Force
+            return
+        }
+    }
+    New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+    Copy-Item -LiteralPath $tmp -Destination $dest -Force
+    Remove-Item -LiteralPath $tmp -Force
+    Good "Plugin file updated"
+
+    Say "Rebuilding Vencord (this takes a minute)..."
+    Push-Location $vencord
+    try {
+        & pnpm build
+        if ($LASTEXITCODE -ne 0) { Die "pnpm build failed (see the red text above)."; return }
+        $renderer = Join-Path $vencord "dist\renderer.js"
+        if ((Test-Path -LiteralPath $renderer) -and -not (Select-String -LiteralPath $renderer -Pattern "Sulphur's Grammar Fixer" -SimpleMatch -Quiet)) {
+            Die "Build finished but the plugin isn't inside it. Run the installer again."; return
+        }
+    } finally { Pop-Location }
+    Good "Build finished"
+    Write-Host ""
+    Write-Host "Done! Reload Discord with Ctrl+R (or restart it) to get the new version." -ForegroundColor Green
+}
+
+try { Run-Update } catch { Write-Host "[fail] $($_.Exception.Message)" -ForegroundColor Red }

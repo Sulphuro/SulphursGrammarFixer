@@ -23,3 +23,10 @@ Updating the plugin later: replace plugin\index.tsx with the new file and run th
 To remove it: double-click Remove-Discord-Plugin.bat
 
 Made by Sulphur - https://www.tiktok.com/@sulphur.ae
+
+
+Updating later
+--------------
+Double-click Update-Discord-Plugin.bat, or in PowerShell:
+  irm https://raw.githubusercontent.com/Sulphuro/SulphursGrammarFixer/main/Windows/Discord-Plugin/update.ps1 | iex
+Then press Ctrl+R in Discord.
