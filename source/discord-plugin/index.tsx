@@ -391,7 +391,7 @@ function expandAbbreviations(text: string): string {
 const SLANG: Record<string, string> = {
     js: "just", ima: "I'm going to", sum: "something", em: "them", smt: "something",
     yh: "yeah", ye: "yeah", gng: "gang", d2: "D2", whatevs: "whatever", lwk: "low-key", till: "until", til: "until", wsp: "What's poppin'", ez: "easy",
-    asw: "as well", cause: "because", boutta: "about to", ykw: "you know what", apps: "applications", "p-ops": "Police Operations Staff", pd: "Police Department"
+    asw: "as well", cause: "because", lyk: "let you know", tbf: "to be fair", rip: "R.I.P", boutta: "about to", ykw: "you know what", apps: "applications", "p-ops": "Police Operations Staff", pd: "Police Department"
 };
 const SLANG_RE = new RegExp(`(?<![\\w'’./@#-])(${Object.keys(SLANG).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&")).join("|")})(?![\\w'’/-]|\\.\\w)`, "gi");
 const SLANG_EXACT = new Set(["p-ops", "pd"]); // always written exactly as given, whatever case they were typed in
@@ -403,6 +403,8 @@ const CAUSE_PREV = new Set(["the", "a", "an", "this", "that", "these", "those", 
     "direct", "indirect", "which", "what", "whats", "will", "would", "could", "can", "cant", "cannot", "might",
     "may", "shall", "should", "must", "to", "not", "dont", "doesnt", "didnt", "wont", "wouldnt", "couldnt",
     "shouldnt", "thatll", "that'll", "itll", "it'll", "also"]);
+const RIP_NEXT = new Set(["current", "currents", "tide", "tides", "protocol", "routing", "version"]); // only capital RIP is "rest in peace"
+const RIP_WORD = /(?<![\w.])R\.I\.P(?![\w])/;
 const CAUSE_NEXT = new Set(["and", "effect", "effects", "for", "behind"]);
 const SUM_PREV = new Set(["the", "a", "an", "this", "that", "their", "its", "his", "her", "my", "our", "your", "large", "small",
     "whole", "total", "full", "same", "exact", "huge", "tidy", "round", "lump", "one", "no"]);
@@ -491,6 +493,7 @@ function fixSlang(text: string): string {
         if ((k === "till" || k === "til") && TILL_PREV.has(prev)) return w;
         if (k === "js" && JS_NEXT.has(next)) return w;
         if (k === "ye" && (next === "olde" || next === "of")) return w;
+        if (k === "rip" && (w !== "RIP" || RIP_NEXT.has(next))) return w;
         if (k === "cause") {
             if (CAUSE_PREV.has(prev) || CAUSE_NEXT.has(next)) return w;
             if (next === "of" && /(?:^|[.!?\n])\s*$/.test(str.slice(0, offset))) return w; // "Cause of death ..." at the start of a sentence is the noun
@@ -789,6 +792,7 @@ function fixLine(line: string): string {
 
                 let punct = "";
                 if (s.guessQuestions && (QUESTION.test(plain) || isYetQuestion(plain))) punct = "?";
+                else if (RIP_WORD.test(plain)) punct = "!"; // "R.I.P John!"
                 else if (allCaps && s.allCapsExclaim) punct = "!";
                 else if (s.addPeriod) punct = ".";
 
@@ -1384,7 +1388,7 @@ const GRAMMAR_ROWS: [string, string, string][] = [
     ["fixRepeats", "Repeated words", "\"the the\" becomes \"the\"."],
     ["fixSpacing", "Spacing", "Removes double spaces and fixes \"hello,world\"."],
     ["properNouns", "Days, months, languages", "monday becomes Monday, english becomes English."],
-    ["slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until, wsp becomes What's poppin', ez becomes easy, asw becomes as well, apps becomes applications, pd becomes Police Department, p-ops becomes Police Operations Staff, cause becomes because, boutta becomes about to, ykw becomes you know what."],
+    ["slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until, wsp becomes What's poppin', ez becomes easy, asw becomes as well, apps becomes applications, pd becomes Police Department, p-ops becomes Police Operations Staff, cause becomes because, boutta becomes about to, ykw becomes you know what, lyk becomes let you know, tbf becomes to be fair, RIP (capitals) becomes R.I.P!."],
     ["ranks", "Police ranks", "For police roleplay. Works in any case (sgt, SGT). Short ones that are also normal words (con, com, ac, dc, po, rec, col, maj, ins) need capitals, to be on a line by themselves, or something like \"a con\" / \"was a con\" before them: REC Recruit, PO Police Officer, CON Constable, CPL Corporal, SGT Sergeant, LT Lieutenant, CPT Captain, MAJ Major, COL Colonel, CDR Commander, D/COM Deputy Commissioner, COM Commissioner, SUPT Superintendent, C/SUPT or CSUPT Chief Superintendent, D/INS Deputy Inspector, INS Inspector, C/INS or CINS Chief Inspector, DC Deputy Chief, AC Assistant Chief, CoP Chief of Police (CoP only with exactly that capitalization)."],
     ["commas", "Smart grammar (beta)", "Rewrites run-on sentences: adds commas (\"Updated it now I got it\" becomes \"Updated it now, I've got it\") and fixes mistakes like should of, your welcome and better then. Can be wrong sometimes, so it starts off."]
 ];

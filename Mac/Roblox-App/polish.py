@@ -253,7 +253,7 @@ def expand_abbreviations(text, cfg):
 # BEGIN-BETA
 SLANG = {"js": "just", "ima": "I'm going to", "sum": "something", "em": "them", "smt": "something",
          "yh": "yeah", "ye": "yeah", "gng": "gang", "d2": "D2", "whatevs": "whatever", "lwk": "low-key", "till": "until", "til": "until", "wsp": "What's poppin'", "ez": "easy",
-         "asw": "as well", "cause": "because", "boutta": "about to", "ykw": "you know what", "apps": "applications", "p-ops": "Police Operations Staff", "pd": "Police Department"}
+         "asw": "as well", "cause": "because", "lyk": "let you know", "tbf": "to be fair", "rip": "R.I.P", "boutta": "about to", "ykw": "you know what", "apps": "applications", "p-ops": "Police Operations Staff", "pd": "Police Department"}
 SLANG_RE = re.compile(r"(?<![\w'’./@#-])(" + "|".join(re.escape(k) for k in sorted(SLANG, key=len, reverse=True)) + r")(?![\w'’/-]|\.\w)", re.I)
 SLANG_EXACT = {"p-ops", "pd"}   # always written exactly as given, whatever case they were typed in
 SLANG_KEEP_CAPS = {"js", "sum", "em", "ye", "ez"}
@@ -264,6 +264,8 @@ CAUSE_PREV = {"the", "a", "an", "this", "that", "these", "those", "my", "your", 
               "direct", "indirect", "which", "what", "whats", "will", "would", "could", "can", "cant", "cannot", "might",
               "may", "shall", "should", "must", "to", "not", "dont", "doesnt", "didnt", "wont", "wouldnt", "couldnt",
               "shouldnt", "thatll", "that'll", "itll", "it'll", "also"}
+RIP_NEXT = {"current", "currents", "tide", "tides", "protocol", "routing", "version"}   # only capital RIP is "rest in peace"
+RIP_WORD = re.compile(r"(?<![\w.])R\.I\.P(?![\w])")
 CAUSE_NEXT = {"and", "effect", "effects", "for", "behind"}
 SUM_PREV = {"the", "a", "an", "this", "that", "their", "its", "his", "her", "my", "our", "your", "large", "small",
             "whole", "total", "full", "same", "exact", "huge", "tidy", "round", "lump", "one", "no"}
@@ -356,6 +358,8 @@ def fix_slang(text):
         if k == "js" and nxt in JS_NEXT:
             return w
         if k == "ye" and nxt in ("olde", "of"):
+            return w
+        if k == "rip" and (w != "RIP" or nxt in RIP_NEXT):
             return w
         if k == "cause":
             if prev in CAUSE_PREV or nxt in CAUSE_NEXT:
@@ -652,6 +656,8 @@ def fix_line(line, c):
                 punct = ""
                 if c["guess_questions"] and (QUESTION.match(plain) or is_yet_question(plain)):
                     punct = "?"
+                elif RIP_WORD.search(plain):
+                    punct = "!"   # "R.I.P John!"
                 elif all_caps and c["all_caps_exclaim"]:
                     punct = "!"
                 elif c["add_punctuation"]:
