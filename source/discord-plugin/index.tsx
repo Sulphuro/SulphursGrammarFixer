@@ -68,7 +68,7 @@ const DEFAULT_ABBREVIATIONS = [
 const DEFAULT_ALWAYS_CAPS = "vc,dm,pm,pc,tv,ai,gpu,cpu,ram,fps,usb,usa,uk,eu,faq,pdf,url,html,css,ui,ux,api,vpn,ssd,hdd,ceo,asap,eta,diy";
 const DEFAULT_CUSTOM_WORDS = "dms=DMs,discord=Discord,youtube=YouTube,iphone=iPhone,github=GitHub,javascript=JavaScript,tiktok=TikTok,ios=iOS,android=Android";
 
-const VERSION = "1.0.9"; // the release build rewrites this from the tag (tools/stamp_version.py)
+const VERSION = "1.0.10"; // the release build rewrites this from the tag (tools/stamp_version.py)
 const REPO = "Sulphuro/SulphursGrammarFixer";
 const RELEASES_URL = `https://github.com/${REPO}/releases/latest`;
 const DISCORD_INVITE = "https://discord.gg/2WvEp8CCYE";
