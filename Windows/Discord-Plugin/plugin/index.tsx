@@ -190,7 +190,7 @@ const settings = definePluginSettings({
     },
     ranks: {
         type: OptionType.BOOLEAN,
-        description: "Police ranks (roleplay): SGT -> Sergeant, LT -> Lieutenant, CoP -> Chief of Police ... (capitals only)",
+        description: "Police ranks (roleplay): SGT -> Sergeant, LT -> Lieutenant, CoP -> Chief of Police ... (any case; CoP only as CoP)",
         default: false
     },
     commas: {
@@ -423,31 +423,47 @@ function fixIll(text: string): string {
     });
 }
 
-// police ranks (roleplay): only exact capitals, only when the Police ranks switch is on
+// police ranks (roleplay) - only when the Police ranks switch is on
+// Any capitalization works ("sgt", "Sgt", "SGT"), except CoP, which only counts when written exactly "CoP".
+// Short ones that are also normal words (con, com, ac, dc, po, rec, col, maj, ins) only convert in
+// capitals, or after a cue like "a con", "was a con", "ex rec" so "pros and cons" or "the ac" are left alone.
 const RANKS: Record<string, string> = {
     REC: "Recruit", PO: "Police Officer", CON: "Constable", CPL: "Corporal", SGT: "Sergeant",
     LT: "Lieutenant", CPT: "Captain", MAJ: "Major", COL: "Colonel", CDR: "Commander",
     "D/COM": "Deputy Commissioner", COM: "Commissioner", SUPT: "Superintendent",
-    "C/SUPT": "Chief Superintendent", "D/INS": "Deputy Inspector", INS: "Inspector",
-    "C/INS": "Chief Inspector", DC: "Deputy Chief", AC: "Assistant Chief", CoP: "Chief of Police"
+    "C/SUPT": "Chief Superintendent", CSUPT: "Chief Superintendent", "D/INS": "Deputy Inspector",
+    INS: "Inspector", "C/INS": "Chief Inspector", CINS: "Chief Inspector", DC: "Deputy Chief",
+    AC: "Assistant Chief", COP: "Chief of Police"
 };
-const RANK_RE = new RegExp(`(?<![\\w'’/.@-])(${Object.keys(RANKS).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&")).join("|")})(?![\\w'’/@-]|\\.\\w)`, "g");
+const RANK_RE = new RegExp(`(?<![\\w'’/.@-])(${Object.keys(RANKS).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&")).join("|")})(?![\\w'’/@-]|\\.\\w)`, "gi");
 const RANK_AMBIGUOUS = new Set(["AC", "DC", "PO", "CON", "COM", "INS", "REC", "COL", "MAJ"]); // also real words / abbreviations
+const RANK_CUES = new Set(["a", "an", "as", "ex", "former", "new", "acting", "became", "become", "promoted", "called", "named",
+    "was", "were", "am", "im", "i'm", "i’m", "youre", "you're", "you’re", "ur", "hes", "he's", "he’s",
+    "shes", "she's", "she’s", "we're", "we’re", "theyre", "they're", "they’re"]);
 const RANK_SKIP_NEXT: Record<string, Set<string>> = {
     PO: new Set(["box", "boxes"]),
-    AC: new Set(["unit", "units", "current", "adapter", "power"]),
-    DC: new Set(["comics", "universe", "metro"])
+    AC: new Set(["unit", "units", "current", "adapter", "power", "repair", "vent", "system"]),
+    DC: new Set(["comics", "universe", "metro", "area"]),
+    CON: new Set(["artist", "artists", "man", "men", "game", "job", "trick", "queso"]),
+    INS: new Set(["and"]),
+    REC: new Set(["center", "centre", "room", "league", "hall", "field", "team"])
 };
 
 function fixRanks(text: string): string {
     return text.replace(RANK_RE, (k: string, _g: string, offset: number, str: string) => {
-        if (RANK_AMBIGUOUS.has(k) && RANK_SKIP_NEXT[k]?.has(nextWord(str, offset + k.length))) return k;
+        const u = k.toUpperCase();
+        if (u === "COP") return k === "CoP" ? "Chief of Police" : k; // cop / COP / Cop are just cops
+        const ambiguous = RANK_AMBIGUOUS.has(u);
+        if (ambiguous) {
+            if (RANK_SKIP_NEXT[u]?.has(nextWord(str, offset + k.length))) return k;
+            if (k !== u && !RANK_CUES.has(prevWord(str, offset))) return k;
+        }
         const start = Math.max(...[".", "!", "?", "\n"].map(ch => str.lastIndexOf(ch, offset - 1)));
         const ends = [".", "!", "?", "\n"].map(ch => str.indexOf(ch, offset + k.length)).filter(i => i >= 0);
         const sentence = str.slice(start + 1, ends.length ? Math.min(...ends) : str.length);
         const shouting = (sentence.match(/[A-Za-z]/g) || []).length >= 4 && sentence === sentence.toUpperCase();
-        if (shouting && RANK_AMBIGUOUS.has(k)) return k; // "I LOVE MY AC" is not "Assistant Chief"
-        return shouting ? RANKS[k].toUpperCase() : RANKS[k];
+        if (shouting && ambiguous) return k; // "I LOVE MY AC" is not "Assistant Chief"
+        return shouting ? RANKS[u].toUpperCase() : RANKS[u];
     });
 }
 
@@ -1352,7 +1368,7 @@ const GRAMMAR_ROWS: [string, string, string][] = [
     ["fixSpacing", "Spacing", "Removes double spaces and fixes \"hello,world\"."],
     ["properNouns", "Days, months, languages", "monday becomes Monday, english becomes English."],
     ["slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until, wsp becomes What's poppin', ez becomes easy, asw becomes as well, apps becomes applications, pd becomes Police Department, p-ops becomes Police Operations Staff."],
-    ["ranks", "Police ranks", "For police roleplay. Only works when you type them in capitals: REC Recruit, PO Police Officer, CON Constable, CPL Corporal, SGT Sergeant, LT Lieutenant, CPT Captain, MAJ Major, COL Colonel, CDR Commander, D/COM Deputy Commissioner, COM Commissioner, SUPT Superintendent, C/SUPT Chief Superintendent, D/INS Deputy Inspector, INS Inspector, C/INS Chief Inspector, DC Deputy Chief, AC Assistant Chief, CoP Chief of Police (CoP only with exactly that capitalization)."],
+    ["ranks", "Police ranks", "For police roleplay. Works in any case (sgt, SGT). Short ones that are also normal words (con, com, ac, dc, po, rec, col, maj, ins) need capitals or something like \"a con\" / \"was a con\" before them: REC Recruit, PO Police Officer, CON Constable, CPL Corporal, SGT Sergeant, LT Lieutenant, CPT Captain, MAJ Major, COL Colonel, CDR Commander, D/COM Deputy Commissioner, COM Commissioner, SUPT Superintendent, C/SUPT or CSUPT Chief Superintendent, D/INS Deputy Inspector, INS Inspector, C/INS or CINS Chief Inspector, DC Deputy Chief, AC Assistant Chief, CoP Chief of Police (CoP only with exactly that capitalization)."],
     ["commas", "Smart grammar (beta)", "Rewrites run-on sentences: adds commas (\"Updated it now I got it\" becomes \"Updated it now, I've got it\") and fixes mistakes like should of, your welcome and better then. Can be wrong sometimes, so it starts off."]
 ];
 

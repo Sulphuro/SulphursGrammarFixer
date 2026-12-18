@@ -283,29 +283,45 @@ def fix_ill(text):
         return match_case(m.group(0), "I'll")
     return ILL_RE.sub(rep, text)
 
-# police ranks (roleplay) - only exact capitals, only when the Police ranks switch is on
+# police ranks (roleplay) - only when the Police ranks switch is on
+# Any capitalization works ("sgt", "Sgt", "SGT"), except CoP, which only counts when written exactly "CoP".
+# Short ones that are also normal words (con, com, ac, dc, po, rec, col, maj, ins) only convert in
+# capitals, or after a cue like "a con", "was a con", "ex rec" so "pros and cons" or "the ac" are left alone.
 RANKS = {"REC": "Recruit", "PO": "Police Officer", "CON": "Constable", "CPL": "Corporal", "SGT": "Sergeant",
          "LT": "Lieutenant", "CPT": "Captain", "MAJ": "Major", "COL": "Colonel", "CDR": "Commander",
          "D/COM": "Deputy Commissioner", "COM": "Commissioner", "SUPT": "Superintendent",
-         "C/SUPT": "Chief Superintendent", "D/INS": "Deputy Inspector", "INS": "Inspector",
-         "C/INS": "Chief Inspector", "DC": "Deputy Chief", "AC": "Assistant Chief", "CoP": "Chief of Police"}
-RANK_RE = re.compile(r"(?<![\w'’/.@-])(" + "|".join(re.escape(k) for k in sorted(RANKS, key=len, reverse=True)) + r")(?![\w'’/@-]|\.\w)")
+         "C/SUPT": "Chief Superintendent", "CSUPT": "Chief Superintendent", "D/INS": "Deputy Inspector",
+         "INS": "Inspector", "C/INS": "Chief Inspector", "CINS": "Chief Inspector", "DC": "Deputy Chief",
+         "AC": "Assistant Chief", "COP": "Chief of Police"}
+RANK_RE = re.compile(r"(?<![\w'’/.@-])(" + "|".join(re.escape(k) for k in sorted(RANKS, key=len, reverse=True)) + r")(?![\w'’/@-]|\.\w)", re.I)
 RANK_AMBIGUOUS = {"AC", "DC", "PO", "CON", "COM", "INS", "REC", "COL", "MAJ"}   # also real words/abbreviations
-RANK_SKIP_NEXT = {"PO": {"box", "boxes"}, "AC": {"unit", "units", "current", "adapter", "power"}, "DC": {"comics", "universe", "metro"}}
+RANK_CUES = {"a", "an", "as", "ex", "former", "new", "acting", "became", "become", "promoted", "called", "named",
+             "was", "were", "am", "im", "i'm", "i’m", "youre", "you're", "you’re", "ur", "hes", "he's", "he’s",
+             "shes", "she's", "she’s", "we're", "we’re", "theyre", "they're", "they’re"}
+RANK_SKIP_NEXT = {"PO": {"box", "boxes"}, "AC": {"unit", "units", "current", "adapter", "power", "repair", "vent", "system"},
+                  "DC": {"comics", "universe", "metro", "area"}, "CON": {"artist", "artists", "man", "men", "game", "job", "trick", "queso"},
+                  "INS": {"and"}, "REC": {"center", "centre", "room", "league", "hall", "field", "team"}}
 
 
 def fix_ranks(text):
     def rep(m):
         k = m.group(1)
-        if k in RANK_AMBIGUOUS and _next_word(text, m.end()) in RANK_SKIP_NEXT.get(k, ()):
-            return k
+        u = k.upper()
+        if u == "COP":
+            return "Chief of Police" if k == "CoP" else k   # cop / COP / Cop are just cops
+        ambiguous = u in RANK_AMBIGUOUS
+        if ambiguous:
+            if _next_word(text, m.end()) in RANK_SKIP_NEXT.get(u, ()):
+                return k
+            if k != u and _prev_word(text, m.start()) not in RANK_CUES:
+                return k
         start = max(text.rfind(ch, 0, m.start()) for ch in ".!?\n")
         ends = [i for i in (text.find(ch, m.end()) for ch in ".!?\n") if i >= 0]
         sentence = text[start + 1:min(ends) if ends else len(text)]
         shouting = len(re.findall(r"[A-Za-z]", sentence)) >= 4 and sentence == sentence.upper()
-        if shouting and k in RANK_AMBIGUOUS:
+        if shouting and ambiguous:
             return k   # "I LOVE MY AC" is not "Assistant Chief"
-        return RANKS[k].upper() if shouting else RANKS[k]
+        return RANKS[u].upper() if shouting else RANKS[u]
     return RANK_RE.sub(rep, text)
 
 
