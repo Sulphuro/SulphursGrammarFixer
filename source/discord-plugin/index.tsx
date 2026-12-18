@@ -65,10 +65,11 @@ const DEFAULT_ABBREVIATIONS = [
     "kinda=kind of", "sorta=sort of", "outta=out of", "lotta=lot of", "dunno=don't know"
 ].join(",");
 
-const DEFAULT_ALWAYS_CAPS = "vc,dm,pm,pc,tv,ai,gpu,cpu,ram,fps,usb,usa,uk,eu,faq,pdf,url,html,css,ui,ux,api,vpn,ssd,hdd,ceo,asap,eta,diy";
+const DEFAULT_ALWAYS_CAPS = "vc,dm,pm,pc,tv,ai,gpu,cpu,ram,fps,usb,usa,uk,eu,faq,pdf,url,html,css,ui,ux,api,vpn,ssd,hdd,ceo,asap,eta,diy,gg,gfx,npc,pvp,pve,rpg,fov";
+const BUILTIN_CAPS = ["gfx"]; // new ones reach people who saved their own list too
 const DEFAULT_CUSTOM_WORDS = "dms=DMs,discord=Discord,youtube=YouTube,iphone=iPhone,github=GitHub,javascript=JavaScript,tiktok=TikTok,ios=iOS,android=Android";
 
-const VERSION = "1.0.10"; // the release build rewrites this from the tag (tools/stamp_version.py)
+const VERSION = "1.0.11"; // the release build rewrites this from the tag (tools/stamp_version.py)
 const REPO = "Sulphuro/SulphursGrammarFixer";
 const RELEASES_URL = `https://github.com/${REPO}/releases/latest`;
 const DISCORD_INVITE = "https://discord.gg/2WvEp8CCYE";
@@ -391,7 +392,7 @@ function expandAbbreviations(text: string): string {
 const SLANG: Record<string, string> = {
     js: "just", ima: "I'm going to", sum: "something", em: "them", smt: "something",
     yh: "yeah", ye: "yeah", gng: "gang", d2: "D2", whatevs: "whatever", lwk: "low-key", till: "until", til: "until", wsp: "What's poppin'", ez: "easy",
-    asw: "as well", cause: "because", lyk: "let you know", tbf: "to be fair", rip: "R.I.P", boutta: "about to", ykw: "you know what", apps: "applications", "p-ops": "Police Operations Staff", pd: "Police Department"
+    asw: "as well", cause: "because", cgs: "congrats", lyk: "let you know", tbf: "to be fair", rip: "R.I.P.", boutta: "about to", ykw: "you know what", apps: "applications", "p-ops": "Police Operations Staff", pd: "Police Department"
 };
 const SLANG_RE = new RegExp(`(?<![\\w'’./@#-])(${Object.keys(SLANG).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&")).join("|")})(?![\\w'’/-]|\\.\\w)`, "gi");
 const SLANG_EXACT = new Set(["p-ops", "pd"]); // always written exactly as given, whatever case they were typed in
@@ -404,7 +405,6 @@ const CAUSE_PREV = new Set(["the", "a", "an", "this", "that", "these", "those", 
     "may", "shall", "should", "must", "to", "not", "dont", "doesnt", "didnt", "wont", "wouldnt", "couldnt",
     "shouldnt", "thatll", "that'll", "itll", "it'll", "also"]);
 const RIP_NEXT = new Set(["current", "currents", "tide", "tides", "protocol", "routing", "version"]); // only capital RIP is "rest in peace"
-const RIP_WORD = /(?<![\w.])R\.I\.P(?![\w])/;
 const CAUSE_NEXT = new Set(["and", "effect", "effects", "for", "behind"]);
 const SUM_PREV = new Set(["the", "a", "an", "this", "that", "their", "its", "his", "her", "my", "our", "your", "large", "small",
     "whole", "total", "full", "same", "exact", "huge", "tidy", "round", "lump", "one", "no"]);
@@ -482,8 +482,11 @@ function fixRanks(text: string): string {
     });
 }
 
+const VETCON_RE = /(?<![\w'’./@#-])vet\s*\/?\s*con(?![\w'’/-]|\.\w)/gi;
+
 function fixSlang(text: string): string {
-    return text.replace(SLANG_RE, (w: string, _g: string, offset: number, str: string) => {
+    text = text.replace(VETCON_RE, "VET/CON"); // vet con / vetcon / vet/con
+    text = text.replace(SLANG_RE, (w: string, _g: string, offset: number, str: string) => {
         const k = w.toLowerCase();
         if (w.length > 1 && w === w.toUpperCase() && SLANG_KEEP_CAPS.has(k)) return w;
         const end = offset + w.length;
@@ -501,6 +504,8 @@ function fixSlang(text: string): string {
         if (SLANG_EXACT.has(k)) return SLANG[k];
         return matchCase(w, SLANG[k]);
     });
+    text = text.replace(/R\.I\.P\.(?=[,!?;:])/g, "R.I.P"); // RIP! -> R.I.P!
+    return text.replace(/R\.I\.P\.\.(?!\.)/g, "R.I.P."); // RIP. -> R.I.P.
 }
 
 const B_ = "(?<![\\w'’])";
@@ -696,6 +701,7 @@ function fixWords(text: string): string {
         text = text.replace(pairRegex([...custom.keys()]), m => custom.get(m.toLowerCase()) ?? m);
     }
     const caps = parseList(s.alwaysCaps);
+    for (const w of BUILTIN_CAPS) if (!caps.includes(w)) caps.push(w);
     if (caps.length) {
         text = text.replace(pairRegex(caps), m => m.toUpperCase());
     }
@@ -787,12 +793,11 @@ function fixLine(line: string): string {
                 if (allCaps) {
                     const words = plain.split(/\s+/).filter(Boolean);
                     const only = words.length === 1 ? words[0].replace(/[^\p{L}\p{N}]/gu, "").toLowerCase() : "";
-                    if (only && parseList(s.alwaysCaps).includes(only)) allCaps = false;
+                    if (only && (parseList(s.alwaysCaps).includes(only) || BUILTIN_CAPS.includes(only) || only === "vetcon")) allCaps = false;
                 }
 
                 let punct = "";
                 if (s.guessQuestions && (QUESTION.test(plain) || isYetQuestion(plain))) punct = "?";
-                else if (RIP_WORD.test(plain)) punct = "!"; // "R.I.P John!"
                 else if (allCaps && s.allCapsExclaim) punct = "!";
                 else if (s.addPeriod) punct = ".";
 
@@ -942,7 +947,7 @@ const FX_STYLE = `
 .ap-pop.open .ap-upd-part{opacity:1;transform:none;transition:transform .5s cubic-bezier(.34,1.7,.55,1),opacity .22s ease;transition-delay:calc(var(--i) * 55ms + 50ms);}
 .apd-cmd{display:block;width:100%;box-sizing:border-box;margin-top:10px;padding:8px 10px;border-radius:6px;border:1px solid #3a3c43;background:#1e1f22;color:#dbdee1;font:12px Consolas,monospace;}
 .apd-note{margin-top:10px;font-size:13px;line-height:1.4;color:#b5bac1;}
-.ap-pop{position:fixed;z-index:1000;transform:translateX(-50%);padding-bottom:10px;pointer-events:none;color:#b5bac1;--ap-knock:#1e1f22;}
+.ap-pop{position:fixed;z-index:2000;transform:translateX(-50%);padding-bottom:10px;pointer-events:none;color:#b5bac1;--ap-knock:#1e1f22;}
 .ap-pop.open{pointer-events:auto;}
 .ap-pop-in{display:flex;gap:2px;padding:4px 6px;border-radius:14px;background:#1e1f22;border:1px solid #3a3c43;box-shadow:0 10px 28px rgba(0,0,0,.45);transform-origin:50% 100%;opacity:0;transform:translateY(14px) scale(.55);transition:opacity .18s ease,transform .22s cubic-bezier(.4,0,.8,.6);}
 .ap-pop.open .ap-pop-in{opacity:1;transform:none;transition:opacity .2s ease,transform .42s cubic-bezier(.34,1.56,.64,1);}
@@ -1274,6 +1279,22 @@ function MainIcon({ active, outdated = false }: { active: boolean; outdated?: bo
     );
 }
 
+// Our CSS lives in the main window. Discord can show a chat in another document (a popped-out window), where the
+// button and its menu would be unstyled and look dead, so the styles are copied into whichever document the button is in.
+function ensureStyle(doc?: Document | null) {
+    if (!doc || !doc.head || doc.getElementById("autopolish-fx")) return;
+    const el = doc.createElement("style");
+    el.id = "autopolish-fx";
+    el.textContent = FX_STYLE;
+    doc.head.appendChild(el);
+}
+
+function StyleGuard() {
+    const ref = useRef<HTMLSpanElement>(null);
+    useEffect(() => { ensureStyle(ref.current?.ownerDocument); });
+    return <span ref={ref} style={{ display: "none" }} />;
+}
+
 function HoverMenu() {
     const { grammarEnabled, abbreviationsEnabled } = settings.use(["grammarEnabled", "abbreviationsEnabled"]);
     const upd = useUpdateInfo();
@@ -1292,13 +1313,27 @@ function HoverMenu() {
         clearTimeout(showTimer.current);
     }, []);
 
+    useEffect(() => {
+        if (!mounted) return;
+        const doc = trig.current?.ownerDocument ?? document;
+        const away = (e: Event) => {
+            const t = e.target as Node | null;
+            if (t && (trig.current?.contains(t) || (t as HTMLElement).closest?.(".ap-pop"))) return;
+            if (isOpen.current) hide(0);
+        };
+        doc.addEventListener("mousedown", away, true);
+        return () => doc.removeEventListener("mousedown", away, true);
+    }, [mounted]);
+
     const show = () => {
         clearTimeout(closeTimer.current);
         clearTimeout(hideTimer.current);
         if (isOpen.current) return;
         isOpen.current = true;
         const r = trig.current?.getBoundingClientRect();
-        if (r) setPos({ left: r.left + r.width / 2, bottom: window.innerHeight - r.top + 2 });
+        const win = trig.current?.ownerDocument?.defaultView ?? window;
+        ensureStyle(trig.current?.ownerDocument);
+        if (r) setPos({ left: r.left + r.width / 2, bottom: win.innerHeight - r.top + 2 });
         setMounted(true);
         // one frame in the hidden state first, so the pop-out can animate
         showTimer.current = setTimeout(() => setOpen(true), 24);
@@ -1325,6 +1360,7 @@ function HoverMenu() {
                 aria-label="Sulphur's Grammar Fixer"
                 onMouseEnter={show}
                 onMouseLeave={() => hide()}
+                onClick={() => { if (!isOpen.current) show(); }}
             >
                 <span className="ap-trig-icon"><MainIcon active={grammarEnabled || abbreviationsEnabled} outdated={!!upd} /></span>
             </button>
@@ -1352,7 +1388,7 @@ function HoverMenu() {
                         <div className="ap-pop-item" style={{ "--i": 2 } as any}><TuneButton badge={false} onOpen={() => hide(0)} /></div>
                     </div>
                 </div>,
-                document.body
+                trig.current?.ownerDocument?.body ?? document.body
             )}
         </>
     );
@@ -1388,7 +1424,7 @@ const GRAMMAR_ROWS: [string, string, string][] = [
     ["fixRepeats", "Repeated words", "\"the the\" becomes \"the\"."],
     ["fixSpacing", "Spacing", "Removes double spaces and fixes \"hello,world\"."],
     ["properNouns", "Days, months, languages", "monday becomes Monday, english becomes English."],
-    ["slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until, wsp becomes What's poppin', ez becomes easy, asw becomes as well, apps becomes applications, pd becomes Police Department, p-ops becomes Police Operations Staff, cause becomes because, boutta becomes about to, ykw becomes you know what, lyk becomes let you know, tbf becomes to be fair, RIP (capitals) becomes R.I.P!."],
+    ["slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until, wsp becomes What's poppin', ez becomes easy, asw becomes as well, apps becomes applications, pd becomes Police Department, p-ops becomes Police Operations Staff, cause becomes because, boutta becomes about to, ykw becomes you know what, lyk becomes let you know, tbf becomes to be fair, RIP (capitals) becomes R.I.P., cgs becomes congrats, vet con / vetcon becomes VET/CON."],
     ["ranks", "Police ranks", "For police roleplay. Works in any case (sgt, SGT). Short ones that are also normal words (con, com, ac, dc, po, rec, col, maj, ins) need capitals, to be on a line by themselves, or something like \"a con\" / \"was a con\" before them: REC Recruit, PO Police Officer, CON Constable, CPL Corporal, SGT Sergeant, LT Lieutenant, CPT Captain, MAJ Major, COL Colonel, CDR Commander, D/COM Deputy Commissioner, COM Commissioner, SUPT Superintendent, C/SUPT or CSUPT Chief Superintendent, D/INS Deputy Inspector, INS Inspector, C/INS or CINS Chief Inspector, DC Deputy Chief, AC Assistant Chief, CoP Chief of Police (CoP only with exactly that capitalization)."],
     ["commas", "Smart grammar (beta)", "Rewrites run-on sentences: adds commas (\"Updated it now I got it\" becomes \"Updated it now, I've got it\") and fixes mistakes like should of, your welcome and better then. Can be wrong sometimes, so it starts off."]
 ];
@@ -1919,10 +1955,11 @@ const Buttons: ChatBarButtonFactory = props => {
     const kind: string = (props as any).type?.analyticsName ?? "normal";
     if (!props.isMainChat && /edit|bio|profile/i.test(kind)) return null;
 
-    if (hoverMenu) return <HoverMenu />;
+    if (hoverMenu) return <><StyleGuard /><HoverMenu /></>;
 
     return (
         <>
+            <StyleGuard />
             <GrammarBtn />
             <AbbrBtn />
             <TuneButton />

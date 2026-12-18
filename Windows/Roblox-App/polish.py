@@ -46,8 +46,10 @@ DEFAULT_ABBREVIATIONS_TEXT = "\n".join([
 
 DEFAULT_ALWAYS_CAPS = (
     "vc, dm, pm, pc, tv, ai, gpu, cpu, ram, fps, usb, usa, uk, eu, faq, pdf, url, "
-    "html, css, ui, ux, api, vpn, ssd, hdd, ceo, asap, eta, diy, gg, npc, pvp, pve, rpg, fov"
+    "html, css, ui, ux, api, vpn, ssd, hdd, ceo, asap, eta, diy, gg, gfx, npc, pvp, pve, rpg, fov"
 )
+
+BUILTIN_CAPS = ["gfx"]
 
 DEFAULT_CUSTOM_WORDS = "\n".join([
     "dms=DMs", "discord=Discord", "youtube=YouTube", "iphone=iPhone", "github=GitHub",
@@ -253,7 +255,7 @@ def expand_abbreviations(text, cfg):
 # BEGIN-BETA
 SLANG = {"js": "just", "ima": "I'm going to", "sum": "something", "em": "them", "smt": "something",
          "yh": "yeah", "ye": "yeah", "gng": "gang", "d2": "D2", "whatevs": "whatever", "lwk": "low-key", "till": "until", "til": "until", "wsp": "What's poppin'", "ez": "easy",
-         "asw": "as well", "cause": "because", "lyk": "let you know", "tbf": "to be fair", "rip": "R.I.P", "boutta": "about to", "ykw": "you know what", "apps": "applications", "p-ops": "Police Operations Staff", "pd": "Police Department"}
+         "asw": "as well", "cause": "because", "cgs": "congrats", "lyk": "let you know", "tbf": "to be fair", "rip": "R.I.P.", "boutta": "about to", "ykw": "you know what", "apps": "applications", "p-ops": "Police Operations Staff", "pd": "Police Department"}
 SLANG_RE = re.compile(r"(?<![\w'’./@#-])(" + "|".join(re.escape(k) for k in sorted(SLANG, key=len, reverse=True)) + r")(?![\w'’/-]|\.\w)", re.I)
 SLANG_EXACT = {"p-ops", "pd"}   # always written exactly as given, whatever case they were typed in
 SLANG_KEEP_CAPS = {"js", "sum", "em", "ye", "ez"}
@@ -265,7 +267,6 @@ CAUSE_PREV = {"the", "a", "an", "this", "that", "these", "those", "my", "your", 
               "may", "shall", "should", "must", "to", "not", "dont", "doesnt", "didnt", "wont", "wouldnt", "couldnt",
               "shouldnt", "thatll", "that'll", "itll", "it'll", "also"}
 RIP_NEXT = {"current", "currents", "tide", "tides", "protocol", "routing", "version"}   # only capital RIP is "rest in peace"
-RIP_WORD = re.compile(r"(?<![\w.])R\.I\.P(?![\w])")
 CAUSE_NEXT = {"and", "effect", "effects", "for", "behind"}
 SUM_PREV = {"the", "a", "an", "this", "that", "their", "its", "his", "her", "my", "our", "your", "large", "small",
             "whole", "total", "full", "same", "exact", "huge", "tidy", "round", "lump", "one", "no"}
@@ -342,7 +343,12 @@ def fix_ranks(text):
     return RANK_RE.sub(rep, text)
 
 
+VETCON_RE = re.compile(r"(?<![\w'’./@#-])vet\s*/?\s*con(?![\w'’/-]|\.\w)", re.I)
+
+
 def fix_slang(text):
+    text = VETCON_RE.sub("VET/CON", text)   # vet con / vetcon / vet/con
+
     def rep(m):
         w = m.group(1)
         k = w.lower()
@@ -369,7 +375,9 @@ def fix_slang(text):
         if k in SLANG_EXACT:
             return SLANG[k]
         return match_case(w, SLANG[k])
-    return SLANG_RE.sub(rep, text)
+    text = SLANG_RE.sub(rep, text)
+    text = re.sub(r"R\.I\.P\.(?=[,!?;:])", "R.I.P", text)   # RIP! -> R.I.P!
+    return re.sub(r"R\.I\.P\.\.(?!\.)", "R.I.P.", text)     # RIP. -> R.I.P.
 
 
 _B = r"(?<![\w'’])"
@@ -564,6 +572,7 @@ def fix_words(text, c):
     if custom:
         text = _pair_regex(tuple(custom)).sub(lambda m: custom.get(m.group(0).lower(), m.group(0)), text)
     caps = parse_list(c["always_caps"])
+    caps = tuple(caps) + tuple(w for w in BUILTIN_CAPS if w not in caps)   # new ones reach people who saved their own list too
     if caps:
         text = _pair_regex(caps).sub(lambda m: m.group(0).upper(), text)
 
@@ -650,14 +659,12 @@ def fix_line(line, c):
                 words = plain.split()
                 if all_caps and len(words) == 1:
                     only = re.sub(r"[^\w]", "", words[0]).lower()
-                    if only in parse_list(c["always_caps"]):  # "DM", "ASAP" are not shouting
+                    if only in parse_list(c["always_caps"]) or only in BUILTIN_CAPS or only == "vetcon":  # "DM", "ASAP" are not shouting
                         all_caps = False
 
                 punct = ""
                 if c["guess_questions"] and (QUESTION.match(plain) or is_yet_question(plain)):
                     punct = "?"
-                elif RIP_WORD.search(plain):
-                    punct = "!"   # "R.I.P John!"
                 elif all_caps and c["all_caps_exclaim"]:
                     punct = "!"
                 elif c["add_punctuation"]:
