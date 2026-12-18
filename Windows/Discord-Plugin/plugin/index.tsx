@@ -1617,7 +1617,6 @@ function UpdateModal({ modalProps, info }: { modalProps: any; info: UpdateInfo; 
         if (needsRestart && native) void native.restart();
         else location.reload();
     };
-    const showCommand = !native || phase === "error";
 
     return (
         <ModalRoot {...modalProps} size={ModalSize.SMALL}>
@@ -1631,9 +1630,20 @@ function UpdateModal({ modalProps, info }: { modalProps: any; info: UpdateInfo; 
                         <div className="apd-logo" style={{ background: "#f0b232", color: "#1e1f22", fontSize: 30, fontWeight: 800 }}>!</div>
                         <div className="apd-text">Sulphur's Grammar Fixer v{info.tag} is out. You have v{VERSION}.</div>
                     </div>
+                    {phase !== "done" && (
+                        <>
+                            <button className="apd-join" onClick={copy}>
+                                {copied ? "Copied! Now paste it" : "Copy the update command"}
+                            </button>
+                            <input className="apd-cmd" readOnly value={cmd} onFocus={e => e.currentTarget.select()} onClick={e => e.currentTarget.select()} />
+                            <div className="apd-note">
+                                Paste it into {windows ? "PowerShell" : "Terminal"} and press Enter, then fully restart Discord (quit it from the tray icon and open it again).
+                            </div>
+                        </>
+                    )}
                     {native && phase !== "done" && (
-                        <button className="apd-join" disabled={phase === "working"} onClick={updateNow}>
-                            {phase === "working" ? "Updating... about a minute" : phase === "error" ? "Try again" : "Update now"}
+                        <button className="apd-join" style={{ marginTop: 10, background: "#4e5058" }} disabled={phase === "working"} onClick={updateNow}>
+                            {phase === "working" ? "Updating... about a minute" : phase === "error" ? "Try again" : "Or update without the terminal"}
                         </button>
                     )}
                     {phase === "done" && (
@@ -1642,18 +1652,6 @@ function UpdateModal({ modalProps, info }: { modalProps: any; info: UpdateInfo; 
                         </button>
                     )}
                     {phase === "error" && <div className="apd-note" style={{ color: "#f23f43" }}>{err}</div>}
-                    {showCommand && (
-                        <>
-                            <button className="apd-join" style={{ marginTop: 10, background: "#4e5058" }} onClick={copy}>
-                                {copied ? "Copied! Now paste it" : "Copy the update command instead"}
-                            </button>
-                            <input className="apd-cmd" readOnly value={cmd} onFocus={e => e.currentTarget.select()} onClick={e => e.currentTarget.select()} />
-                            <div className="apd-note">
-                                Paste it into {windows ? "PowerShell" : "Terminal"} and press Enter, then {native ? "reload" : "restart"} Discord.
-                                {!native && " After that, the Update now button works from then on."}
-                            </div>
-                        </>
-                    )}
                     {phase === "working" && <div className="apd-note">Building the new version. Keep Discord open.</div>}
                     <div className="apd-note">
                         <a onClick={() => openUrl(info.url)} style={{ cursor: "pointer" }}>See what's new</a>
