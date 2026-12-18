@@ -745,8 +745,8 @@ class App(ctk.CTk):
             ("fix_spacing", "Spacing", "Removes double spaces and fixes \"hello,world\"."),
             ("proper_nouns", "Days, months, languages", "monday becomes Monday, english becomes English."),
             ("slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become "
-                               "something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until, wsp becomes What's poppin', ez becomes easy, asw becomes as well, apps becomes applications, pd becomes Police Department, p-ops becomes Police Operations Staff."),
-            ("ranks", "Police ranks", "For police roleplay. Works in any case (sgt, SGT). Short ones that are also normal words (con, com, ac, dc, po, rec, col, maj, ins) need capitals or something like \"a con\" / \"was a con\" before them: REC Recruit, PO Police "
+                               "something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until, wsp becomes What's poppin', ez becomes easy, asw becomes as well, apps becomes applications, pd becomes Police Department, p-ops becomes Police Operations Staff, cause becomes because, boutta becomes about to, ykw becomes you know what."),
+            ("ranks", "Police ranks", "For police roleplay. Works in any case (sgt, SGT). Short ones that are also normal words (con, com, ac, dc, po, rec, col, maj, ins) need capitals, to be on a line by themselves, or something like \"a con\" / \"was a con\" before them: REC Recruit, PO Police "
                                       "Officer, CON Constable, CPL Corporal, SGT Sergeant, LT Lieutenant, CPT Captain, MAJ Major, "
                                       "COL Colonel, CDR Commander, D/COM Deputy Commissioner, COM Commissioner, SUPT "
                                       "Superintendent, C/SUPT or CSUPT Chief Superintendent, D/INS Deputy Inspector, INS Inspector, "

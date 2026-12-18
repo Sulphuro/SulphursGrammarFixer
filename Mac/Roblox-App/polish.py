@@ -137,8 +137,11 @@ YET_END = re.compile(r"\byet\W*$", re.I)
 NEGATION = re.compile(r"\b(?:not|never|no|none|nothing|nobody|nowhere|nope|nah|\w+n['’]t)\b", re.I)
 
 
+YOU_KNOW_WHAT = re.compile(r"^you know what\W*$", re.I)
+
+
 def is_yet_question(plain):
-    return bool(YET_END.search(plain)) and not NEGATION.search(plain)
+    return (bool(YET_END.search(plain)) and not NEGATION.search(plain)) or bool(YOU_KNOW_WHAT.match(plain.strip()))
 
 
 QUESTION = re.compile(
@@ -250,10 +253,18 @@ def expand_abbreviations(text, cfg):
 # BEGIN-BETA
 SLANG = {"js": "just", "ima": "I'm going to", "sum": "something", "em": "them", "smt": "something",
          "yh": "yeah", "ye": "yeah", "gng": "gang", "d2": "D2", "whatevs": "whatever", "lwk": "low-key", "till": "until", "til": "until", "wsp": "What's poppin'", "ez": "easy",
-         "asw": "as well", "apps": "applications", "p-ops": "Police Operations Staff", "pd": "Police Department"}
+         "asw": "as well", "cause": "because", "boutta": "about to", "ykw": "you know what", "apps": "applications", "p-ops": "Police Operations Staff", "pd": "Police Department"}
 SLANG_RE = re.compile(r"(?<![\w'’./@#-])(" + "|".join(re.escape(k) for k in sorted(SLANG, key=len, reverse=True)) + r")(?![\w'’/-]|\.\w)", re.I)
 SLANG_EXACT = {"p-ops", "pd"}   # always written exactly as given, whatever case they were typed in
 SLANG_KEEP_CAPS = {"js", "sum", "em", "ye", "ez"}
+# "cause" is slang for "because", but also a real word ("the cause of", "will cause problems", "a good cause")
+CAUSE_PREV = {"the", "a", "an", "this", "that", "these", "those", "my", "your", "his", "her", "its", "their", "our", "no", "any",
+              "every", "root", "main", "major", "primary", "underlying", "common", "good", "great", "worthy", "lost", "real",
+              "true", "probable", "likely", "possible", "another", "same", "only", "one", "first", "final", "ultimate",
+              "direct", "indirect", "which", "what", "whats", "will", "would", "could", "can", "cant", "cannot", "might",
+              "may", "shall", "should", "must", "to", "not", "dont", "doesnt", "didnt", "wont", "wouldnt", "couldnt",
+              "shouldnt", "thatll", "that'll", "itll", "it'll", "also"}
+CAUSE_NEXT = {"and", "effect", "effects", "for", "behind"}
 SUM_PREV = {"the", "a", "an", "this", "that", "their", "its", "his", "her", "my", "our", "your", "large", "small",
             "whole", "total", "full", "same", "exact", "huge", "tidy", "round", "lump", "one", "no"}
 SUM_NEXT = {"of", "up", "total", "is", "was", "are", "were", "to", "from", "over", "and"}
@@ -310,7 +321,11 @@ def fix_ranks(text):
         if u == "COP":
             return "Chief of Police" if k == "CoP" else k   # cop / COP / Cop are just cops
         ambiguous = u in RANK_AMBIGUOUS
-        if ambiguous:
+        ls = text.rfind("\n", 0, m.start()) + 1
+        le = text.find("\n", m.end())
+        line = text[ls:le if le >= 0 else len(text)]
+        alone = re.fullmatch(r"\s*(?:[*\-•>]|\d+[.)])?\s*" + re.escape(k) + r"\s*[.,!?:;]*\s*", line) is not None
+        if ambiguous and not alone:
             if _next_word(text, m.end()) in RANK_SKIP_NEXT.get(u, ()):
                 return k
             if k != u and _prev_word(text, m.start()) not in RANK_CUES:
@@ -342,6 +357,11 @@ def fix_slang(text):
             return w
         if k == "ye" and nxt in ("olde", "of"):
             return w
+        if k == "cause":
+            if prev in CAUSE_PREV or nxt in CAUSE_NEXT:
+                return w
+            if nxt == "of" and re.search(r"(?:^|[.!?\n])\s*$", text[:m.start()]):
+                return w   # "Cause of death ..." at the start of a sentence is the noun
         if k in SLANG_EXACT:
             return SLANG[k]
         return match_case(w, SLANG[k])
