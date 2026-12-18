@@ -69,6 +69,7 @@ DEFAULTS = {
     "fix_spacing": True,
     "proper_nouns": True,
     "slang": True,
+    "ranks": False,
     "commas": False,
     "abbreviation_list": DEFAULT_ABBREVIATIONS_TEXT,
     "always_caps": DEFAULT_ALWAYS_CAPS,
@@ -130,6 +131,15 @@ NO_PERIOD_WORDS = {
 A_BEFORE_VOWEL = re.compile(r"^(uni|use|usa|uti|eu|one|once|ubiq|ufo|ura)", re.I)
 AN_BEFORE_CONSONANT = re.compile(r"^(hour|honest|honou?r|heir)", re.I)
 ARTICLE_SKIP = {"is", "are", "was", "were", "and", "or", "in", "on", "at", "as", "it", "if", "to", "of", "a", "an"}
+
+# "you've got it yet" is a question; "it isn't done yet" is not
+YET_END = re.compile(r"\byet\W*$", re.I)
+NEGATION = re.compile(r"\b(?:not|never|no|none|nothing|nobody|nowhere|nope|nah|\w+n['’]t)\b", re.I)
+
+
+def is_yet_question(plain):
+    return bool(YET_END.search(plain)) and not NEGATION.search(plain)
+
 
 QUESTION = re.compile(
     r"^(?:"
@@ -239,8 +249,10 @@ def expand_abbreviations(text, cfg):
 # ---------------------------------------------------------------- slang + smart grammar (beta)
 # BEGIN-BETA
 SLANG = {"js": "just", "ima": "I'm going to", "sum": "something", "em": "them", "smt": "something",
-         "yh": "yeah", "ye": "yeah", "gng": "gang", "d2": "D2", "whatevs": "whatever", "lwk": "low-key", "till": "until", "til": "until", "wsp": "What's poppin'", "ez": "easy"}
-SLANG_RE = re.compile(r"(?<![\w'’./@#-])(" + "|".join(SLANG) + r")(?![\w'’/-]|\.\w)", re.I)
+         "yh": "yeah", "ye": "yeah", "gng": "gang", "d2": "D2", "whatevs": "whatever", "lwk": "low-key", "till": "until", "til": "until", "wsp": "What's poppin'", "ez": "easy",
+         "asw": "as well", "apps": "applications", "p-ops": "Police Operations Staff", "pd": "Police Department"}
+SLANG_RE = re.compile(r"(?<![\w'’./@#-])(" + "|".join(re.escape(k) for k in sorted(SLANG, key=len, reverse=True)) + r")(?![\w'’/-]|\.\w)", re.I)
+SLANG_EXACT = {"p-ops", "pd"}   # always written exactly as given, whatever case they were typed in
 SLANG_KEEP_CAPS = {"js", "sum", "em", "ye", "ez"}
 SUM_PREV = {"the", "a", "an", "this", "that", "their", "its", "his", "her", "my", "our", "your", "large", "small",
             "whole", "total", "full", "same", "exact", "huge", "tidy", "round", "lump", "one", "no"}
@@ -271,6 +283,31 @@ def fix_ill(text):
         return match_case(m.group(0), "I'll")
     return ILL_RE.sub(rep, text)
 
+# police ranks (roleplay) - only exact capitals, only when the Police ranks switch is on
+RANKS = {"REC": "Recruit", "PO": "Police Officer", "CON": "Constable", "CPL": "Corporal", "SGT": "Sergeant",
+         "LT": "Lieutenant", "CPT": "Captain", "MAJ": "Major", "COL": "Colonel", "CDR": "Commander",
+         "D/COM": "Deputy Commissioner", "COM": "Commissioner", "SUPT": "Superintendent",
+         "C/SUPT": "Chief Superintendent", "D/INS": "Deputy Inspector", "INS": "Inspector",
+         "C/INS": "Chief Inspector", "DC": "Deputy Chief", "AC": "Assistant Chief", "CoP": "Chief of Police"}
+RANK_RE = re.compile(r"(?<![\w'’/.@-])(" + "|".join(re.escape(k) for k in sorted(RANKS, key=len, reverse=True)) + r")(?![\w'’/@-]|\.\w)")
+RANK_AMBIGUOUS = {"AC", "DC", "PO", "CON", "COM", "INS", "REC", "COL", "MAJ"}   # also real words/abbreviations
+RANK_SKIP_NEXT = {"PO": {"box", "boxes"}, "AC": {"unit", "units", "current", "adapter", "power"}, "DC": {"comics", "universe", "metro"}}
+
+
+def fix_ranks(text):
+    def rep(m):
+        k = m.group(1)
+        if k in RANK_AMBIGUOUS and _next_word(text, m.end()) in RANK_SKIP_NEXT.get(k, ()):
+            return k
+        start = max(text.rfind(ch, 0, m.start()) for ch in ".!?\n")
+        ends = [i for i in (text.find(ch, m.end()) for ch in ".!?\n") if i >= 0]
+        sentence = text[start + 1:min(ends) if ends else len(text)]
+        shouting = len(re.findall(r"[A-Za-z]", sentence)) >= 4 and sentence == sentence.upper()
+        if shouting and k in RANK_AMBIGUOUS:
+            return k   # "I LOVE MY AC" is not "Assistant Chief"
+        return RANKS[k].upper() if shouting else RANKS[k]
+    return RANK_RE.sub(rep, text)
+
 
 def fix_slang(text):
     def rep(m):
@@ -289,6 +326,8 @@ def fix_slang(text):
             return w
         if k == "ye" and nxt in ("olde", "of"):
             return w
+        if k in SLANG_EXACT:
+            return SLANG[k]
         return match_case(w, SLANG[k])
     return SLANG_RE.sub(rep, text)
 
@@ -492,6 +531,8 @@ def fix_words(text, c):
         text = TYPO_RE.sub(lambda m: match_case(m.group(0), TYPOS[m.group(0).lower()]), text)
     if c["slang"]:
         text = fix_slang(text)
+    if c["ranks"]:
+        text = fix_ranks(text)
     if c["contractions"]:
         text = CONTRACTION_RE.sub(lambda m: match_case(m.group(0), CONTRACTIONS[m.group(0).lower()]), text)
         text = ITS_RE.sub(lambda m: match_case(m.group(0), "it's"), text)
@@ -573,7 +614,7 @@ def fix_line(line, c):
                         all_caps = False
 
                 punct = ""
-                if c["guess_questions"] and QUESTION.match(plain):
+                if c["guess_questions"] and (QUESTION.match(plain) or is_yet_question(plain)):
                     punct = "?"
                 elif all_caps and c["all_caps_exclaim"]:
                     punct = "!"

@@ -188,6 +188,11 @@ const settings = definePluginSettings({
         description: "Expand slang (js -> just, ima -> I'm going to, yh -> yeah, lwk -> low-key, d2 -> D2)",
         default: true
     },
+    ranks: {
+        type: OptionType.BOOLEAN,
+        description: "Police ranks (roleplay): SGT -> Sergeant, LT -> Lieutenant, CoP -> Chief of Police ... (capitals only)",
+        default: false
+    },
     commas: {
         type: OptionType.BOOLEAN,
         description: "Beta: smart grammar. Adds commas (intro words, \"but\", \"so\", \"If you come, I will go\") and fixes common mistakes (should of, your welcome, I got it -> I've got it)",
@@ -271,6 +276,11 @@ const INTRO_WORDS = [
     "however", "anyway", "honestly", "actually", "basically", "obviously",
     "unfortunately", "luckily", "meanwhile", "personally", "hey", "hi", "hello"
 ];
+
+// "you've got it yet" is a question; "it isn't done yet" is not
+const YET_END = /\byet\W*$/i;
+const NEGATION = /\b(?:not|never|no|none|nothing|nobody|nowhere|nope|nah|\w+n['’]t)\b/i;
+const isYetQuestion = (plain: string) => YET_END.test(plain) && !NEGATION.test(plain);
 
 const QUESTION = new RegExp(
     "^(?:" + [
@@ -379,9 +389,11 @@ function expandAbbreviations(text: string): string {
 
 const SLANG: Record<string, string> = {
     js: "just", ima: "I'm going to", sum: "something", em: "them", smt: "something",
-    yh: "yeah", ye: "yeah", gng: "gang", d2: "D2", whatevs: "whatever", lwk: "low-key", till: "until", til: "until", wsp: "What's poppin'", ez: "easy"
+    yh: "yeah", ye: "yeah", gng: "gang", d2: "D2", whatevs: "whatever", lwk: "low-key", till: "until", til: "until", wsp: "What's poppin'", ez: "easy",
+    asw: "as well", apps: "applications", "p-ops": "Police Operations Staff", pd: "Police Department"
 };
-const SLANG_RE = new RegExp(`(?<![\\w'’./@#-])(${Object.keys(SLANG).join("|")})(?![\\w'’/-]|\\.\\w)`, "gi");
+const SLANG_RE = new RegExp(`(?<![\\w'’./@#-])(${Object.keys(SLANG).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&")).join("|")})(?![\\w'’/-]|\\.\\w)`, "gi");
+const SLANG_EXACT = new Set(["p-ops", "pd"]); // always written exactly as given, whatever case they were typed in
 const SLANG_KEEP_CAPS = new Set(["js", "sum", "em", "ye", "ez"]);
 const SUM_PREV = new Set(["the", "a", "an", "this", "that", "their", "its", "his", "her", "my", "our", "your", "large", "small",
     "whole", "total", "full", "same", "exact", "huge", "tidy", "round", "lump", "one", "no"]);
@@ -411,6 +423,34 @@ function fixIll(text: string): string {
     });
 }
 
+// police ranks (roleplay): only exact capitals, only when the Police ranks switch is on
+const RANKS: Record<string, string> = {
+    REC: "Recruit", PO: "Police Officer", CON: "Constable", CPL: "Corporal", SGT: "Sergeant",
+    LT: "Lieutenant", CPT: "Captain", MAJ: "Major", COL: "Colonel", CDR: "Commander",
+    "D/COM": "Deputy Commissioner", COM: "Commissioner", SUPT: "Superintendent",
+    "C/SUPT": "Chief Superintendent", "D/INS": "Deputy Inspector", INS: "Inspector",
+    "C/INS": "Chief Inspector", DC: "Deputy Chief", AC: "Assistant Chief", CoP: "Chief of Police"
+};
+const RANK_RE = new RegExp(`(?<![\\w'’/.@-])(${Object.keys(RANKS).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&")).join("|")})(?![\\w'’/@-]|\\.\\w)`, "g");
+const RANK_AMBIGUOUS = new Set(["AC", "DC", "PO", "CON", "COM", "INS", "REC", "COL", "MAJ"]); // also real words / abbreviations
+const RANK_SKIP_NEXT: Record<string, Set<string>> = {
+    PO: new Set(["box", "boxes"]),
+    AC: new Set(["unit", "units", "current", "adapter", "power"]),
+    DC: new Set(["comics", "universe", "metro"])
+};
+
+function fixRanks(text: string): string {
+    return text.replace(RANK_RE, (k: string, _g: string, offset: number, str: string) => {
+        if (RANK_AMBIGUOUS.has(k) && RANK_SKIP_NEXT[k]?.has(nextWord(str, offset + k.length))) return k;
+        const start = Math.max(...[".", "!", "?", "\n"].map(ch => str.lastIndexOf(ch, offset - 1)));
+        const ends = [".", "!", "?", "\n"].map(ch => str.indexOf(ch, offset + k.length)).filter(i => i >= 0);
+        const sentence = str.slice(start + 1, ends.length ? Math.min(...ends) : str.length);
+        const shouting = (sentence.match(/[A-Za-z]/g) || []).length >= 4 && sentence === sentence.toUpperCase();
+        if (shouting && RANK_AMBIGUOUS.has(k)) return k; // "I LOVE MY AC" is not "Assistant Chief"
+        return shouting ? RANKS[k].toUpperCase() : RANKS[k];
+    });
+}
+
 function fixSlang(text: string): string {
     return text.replace(SLANG_RE, (w: string, _g: string, offset: number, str: string) => {
         const k = w.toLowerCase();
@@ -422,6 +462,7 @@ function fixSlang(text: string): string {
         if ((k === "till" || k === "til") && TILL_PREV.has(prev)) return w;
         if (k === "js" && JS_NEXT.has(next)) return w;
         if (k === "ye" && (next === "olde" || next === "of")) return w;
+        if (SLANG_EXACT.has(k)) return SLANG[k];
         return matchCase(w, SLANG[k]);
     });
 }
@@ -629,6 +670,9 @@ function fixWords(text: string): string {
     if (s.slang) {
         text = fixSlang(text);
     }
+    if (s.ranks) {
+        text = fixRanks(text);
+    }
     if (s.contractions) {
         text = text.replace(CONTRACTION_RE, m => matchCase(m, CONTRACTIONS[m.toLowerCase()]));
         text = text.replace(ITS_RE, m => matchCase(m, "it's"));
@@ -711,7 +755,7 @@ function fixLine(line: string): string {
                 }
 
                 let punct = "";
-                if (s.guessQuestions && QUESTION.test(plain)) punct = "?";
+                if (s.guessQuestions && (QUESTION.test(plain) || isYetQuestion(plain))) punct = "?";
                 else if (allCaps && s.allCapsExclaim) punct = "!";
                 else if (s.addPeriod) punct = ".";
 
@@ -1282,7 +1326,7 @@ function HoverMenu() {
 const ALL_KEYS = [
     "grammarEnabled", "abbreviationsEnabled", "hoverMenu", "effects", "sounds", "volume",
     "capitalize", "addPeriod", "allCapsExclaim", "guessQuestions", "contractions", "fixI", "typos",
-    "fixArticles", "fixRepeats", "fixSpacing", "properNouns", "slang", "commas",
+    "fixArticles", "fixRepeats", "fixSpacing", "properNouns", "slang", "ranks", "commas",
     "alwaysCaps", "customWords", "abbreviationList", "ignorePrefixes", "debug", "checkUpdates"
 ];
 
@@ -1307,7 +1351,8 @@ const GRAMMAR_ROWS: [string, string, string][] = [
     ["fixRepeats", "Repeated words", "\"the the\" becomes \"the\"."],
     ["fixSpacing", "Spacing", "Removes double spaces and fixes \"hello,world\"."],
     ["properNouns", "Days, months, languages", "monday becomes Monday, english becomes English."],
-    ["slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until, wsp becomes What's poppin', ez becomes easy."],
+    ["slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until, wsp becomes What's poppin', ez becomes easy, asw becomes as well, apps becomes applications, pd becomes Police Department, p-ops becomes Police Operations Staff."],
+    ["ranks", "Police ranks", "For police roleplay. Only works when you type them in capitals: REC Recruit, PO Police Officer, CON Constable, CPL Corporal, SGT Sergeant, LT Lieutenant, CPT Captain, MAJ Major, COL Colonel, CDR Commander, D/COM Deputy Commissioner, COM Commissioner, SUPT Superintendent, C/SUPT Chief Superintendent, D/INS Deputy Inspector, INS Inspector, C/INS Chief Inspector, DC Deputy Chief, AC Assistant Chief, CoP Chief of Police (CoP only with exactly that capitalization)."],
     ["commas", "Smart grammar (beta)", "Rewrites run-on sentences: adds commas (\"Updated it now I got it\" becomes \"Updated it now, I've got it\") and fixes mistakes like should of, your welcome and better then. Can be wrong sometimes, so it starts off."]
 ];
 

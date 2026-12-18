@@ -745,7 +745,13 @@ class App(ctk.CTk):
             ("fix_spacing", "Spacing", "Removes double spaces and fixes \"hello,world\"."),
             ("proper_nouns", "Days, months, languages", "monday becomes Monday, english becomes English."),
             ("slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become "
-                               "something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until, wsp becomes What's poppin', ez becomes easy."),
+                               "something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until, wsp becomes What's poppin', ez becomes easy, asw becomes as well, apps becomes applications, pd becomes Police Department, p-ops becomes Police Operations Staff."),
+            ("ranks", "Police ranks", "For police roleplay. Only works when you type them in capitals: REC Recruit, PO Police "
+                                      "Officer, CON Constable, CPL Corporal, SGT Sergeant, LT Lieutenant, CPT Captain, MAJ Major, "
+                                      "COL Colonel, CDR Commander, D/COM Deputy Commissioner, COM Commissioner, SUPT "
+                                      "Superintendent, C/SUPT Chief Superintendent, D/INS Deputy Inspector, INS Inspector, "
+                                      "C/INS Chief Inspector, DC Deputy Chief, AC Assistant Chief, CoP Chief of Police (CoP only "
+                                      "with exactly that capitalization)."),
             ("commas", "Smart grammar (beta)", "Rewrites run-on sentences: adds commas (\"Updated it now I got it\" "
                                                "becomes \"Updated it now, I've got it\") and fixes mistakes like should of, "
                                                "your welcome and better then. Can be wrong sometimes, so it starts off."),
