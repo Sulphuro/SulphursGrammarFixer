@@ -433,7 +433,7 @@ class App(ctk.CTk):
 
         def apply(staged):
             try:
-                updater.start_helper(staged)
+                updater.start_helper(staged, log=os.path.join(config.app_dir(), "update.log"))
             except Exception as e:
                 finish_failed(str(e))
                 return

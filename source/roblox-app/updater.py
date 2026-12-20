@@ -63,23 +63,35 @@ def download_url(tag, windows):
 
 IS_WIN = sys.platform.startswith("win")
 EXE_NAME = "SulphursGrammarFixer.exe"
-HELPER_PS1 = r"""param([int]$ProcId, [string]$Src, [string]$Dst, [string]$Exe, [string]$Work)
+HELPER_PS1 = r"""param([int]$ProcId, [string]$Src, [string]$Dst, [string]$Exe, [string]$Work, [string]$Log)
 $ErrorActionPreference = 'SilentlyContinue'
+function Log($m) { try { Add-Content -LiteralPath $Log -Value ("{0}  {1}" -f (Get-Date -Format 's'), $m) } catch { } }
+Log "update helper started, waiting for the app (pid $ProcId) to close"
 $deadline = (Get-Date).AddSeconds(60)
 while ((Get-Process -Id $ProcId -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) { Start-Sleep -Milliseconds 300 }
 Start-Sleep -Milliseconds 700
 $ok = $false
 for ($i = 0; $i -lt 20 -and -not $ok; $i++) {
     try { Copy-Item -Path (Join-Path $Src '*') -Destination $Dst -Recurse -Force -ErrorAction Stop; $ok = $true }
-    catch { Start-Sleep -Seconds 1 }
+    catch { Log ("copy attempt " + $i + " failed: " + $_.Exception.Message); Start-Sleep -Seconds 1 }
 }
-Start-Process -FilePath $Exe
-Start-Sleep -Seconds 2
-Remove-Item -Recurse -Force $Work
+Log "files copied: $ok"
+$started = $false
+try { Start-Process -FilePath $Exe -WorkingDirectory $Dst -ErrorAction Stop; $started = $true }
+catch { Log ("start failed: " + $_.Exception.Message) }
+if (-not $started) {
+    try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $Exe + '"') -ErrorAction Stop; $started = $true }
+    catch { Log ("start through explorer failed: " + $_.Exception.Message) }
+}
+Log "new version started: $started"
+Start-Sleep -Seconds 3
+Remove-Item -LiteralPath $Work -Recurse -Force
 """
 HELPER_SH = """#!/bin/sh
-# usage: helper.sh <pid of the running app> <new .app> <old .app> <work folder>
-PID="$1"; SRC="$2"; DST="$3"; WORK="$4"
+# usage: helper.sh <pid of the running app> <new .app> <old .app> <work folder> <log file>
+PID="$1"; SRC="$2"; DST="$3"; WORK="$4"; LOG="$5"
+log() { echo "$(date +%FT%T)  $1" >> "$LOG" 2>/dev/null; }
+log "update helper started, waiting for the app (pid $PID) to close"
 i=0
 while kill -0 "$PID" 2>/dev/null && [ "$i" -lt 120 ]; do sleep 0.5; i=$((i+1)); done
 sleep 0.5
@@ -87,15 +99,41 @@ OLD="$DST.old-update"
 rm -rf "$OLD"
 if mv "$DST" "$OLD"; then
     if ditto "$SRC" "$DST"; then
-        rm -rf "$OLD"
+        rm -rf "$OLD"; log "files copied"
     else
-        rm -rf "$DST"; mv "$OLD" "$DST"
+        rm -rf "$DST"; mv "$OLD" "$DST"; log "copy failed, kept the old version"
     fi
+else
+    log "could not move the old app out of the way"
 fi
 xattr -dr com.apple.quarantine "$DST" 2>/dev/null
-open "$DST"
+open "$DST" && log "new version started" || log "open failed"
 rm -rf "$WORK"
 """
+
+
+def clean_env():
+    """The environment for the helper. A PyInstaller app leaves variables behind that make a second copy of the
+    same app think it is a child of the first one and look in the wrong folder, so remove them."""
+    env = dict(os.environ)
+    for k in list(env):
+        if k.startswith("_PYI") or k == "_MEIPASS2":
+            del env[k]
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    mei = getattr(sys, "_MEIPASS", None)
+    if mei:
+        low = mei.lower()
+        for k in ("TCL_LIBRARY", "TK_LIBRARY", "TCLLIBPATH"):
+            if low in env.get(k, "").lower():
+                del env[k]
+        env["PATH"] = os.pathsep.join(p for p in env.get("PATH", "").split(os.pathsep) if low not in p.lower())
+    return env
+
+
+def _powershell():
+    root = os.environ.get("SystemRoot", r"C:\Windows")
+    exe = os.path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    return exe if os.path.exists(exe) else "powershell.exe"
 
 
 class UpdateError(Exception):
@@ -181,7 +219,7 @@ def stage_update(tag, progress=lambda f, text: None, url=None, windows=None):
         raise
 
 
-def start_helper(staged, target=None, windows=None, pid=None, exe=None):
+def start_helper(staged, target=None, windows=None, pid=None, exe=None, log=None):
     """Starts the script that waits for this app to quit, swaps the files and opens the new version.
     The caller must exit right after this."""
     win = IS_WIN if windows is None else windows
@@ -191,21 +229,23 @@ def start_helper(staged, target=None, windows=None, pid=None, exe=None):
     pid = os.getpid() if pid is None else pid
     exe = exe or sys.executable
     work = staged["work"]
+    log = log or os.path.join(tempfile.gettempdir(), "sgf-update.log")
+    env = clean_env()
     if win:
         script = os.path.join(work, "apply-update.ps1")
         with open(script, "w", encoding="utf-8-sig") as f:   # BOM so PowerShell reads non-ASCII paths right
             f.write(HELPER_PS1)
         flags = 0x08000000 | 0x00000008 | 0x00000200   # no window, detached, own process group
         subprocess.Popen(
-            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script,
-             "-ProcId", str(pid), "-Src", staged["src"], "-Dst", target, "-Exe", exe, "-Work", work],
-            creationflags=flags, close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            [_powershell(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script,
+             "-ProcId", str(pid), "-Src", staged["src"], "-Dst", target, "-Exe", exe, "-Work", work, "-Log", log],
+            creationflags=flags, close_fds=True, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
     else:
         script = os.path.join(work, "apply-update.sh")
         with open(script, "w") as f:
             f.write(HELPER_SH)
         os.chmod(script, 0o755)
-        subprocess.Popen(["/bin/sh", script, str(pid), staged["src"], target, work], start_new_session=True,
-                         close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        subprocess.Popen(["/bin/sh", script, str(pid), staged["src"], target, work, log], start_new_session=True,
+                         close_fds=True, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL)
