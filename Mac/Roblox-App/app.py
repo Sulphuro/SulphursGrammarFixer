@@ -14,6 +14,7 @@ Every change you make in this window is saved straight away.
 
 import datetime
 import os
+import shutil
 import webbrowser
 import queue
 import sys
@@ -344,7 +345,11 @@ class App(ctk.CTk):
         win.configure(fg_color=C_MAIN)
         skip = tk.BooleanVar(value=False)
 
+        can_self = updater.can_self_update()
+        state = {"busy": False, "closed": False, "frac": None, "msg": "", "done": None, "err": None}
+
         def close():
+            state["closed"] = True
             self.update_win = None
             win.destroy()
 
@@ -363,6 +368,70 @@ class App(ctk.CTk):
             self.play("click")
             webbrowser.open(info["url"])
 
+        def show_status(text, color=C_MUTED):
+            try:
+                status.configure(text=text, text_color=color)
+            except Exception:
+                pass
+
+        def update_now():
+            """Downloads the new version, quits, and a helper script swaps the files and reopens the app."""
+            if state["busy"]:
+                return
+            self.play("click")
+            state.update(busy=True, frac=None, msg="Downloading", done=None, err=None)
+            try:
+                now_btn.configure(state="disabled", text="Updating...")
+            except Exception:
+                pass
+
+            def work():
+                def prog(frac, text):
+                    state["frac"], state["msg"] = frac, text
+                try:
+                    state["done"] = updater.stage_update(info["tag"], prog)
+                except Exception as e:
+                    state["err"] = str(e) if isinstance(e, updater.UpdateError) else "Something went wrong (%s)." % e
+            threading.Thread(target=work, daemon=True).start()
+            poll()
+
+        def finish_failed(text):
+            state["busy"] = False
+            show_status(text, "#f23f43")
+            try:
+                now_btn.configure(state="normal", text="Try again")
+            except Exception:
+                pass
+
+        def poll():
+            if state["done"] is not None:
+                staged, state["done"] = state["done"], None
+                if state["closed"]:      # the window was closed while downloading: drop it
+                    shutil.rmtree(staged["work"], ignore_errors=True)
+                    state["busy"] = False
+                    return
+                show_status("Restarting...")
+                self.after(400, lambda: apply(staged))
+            elif state["err"]:
+                err, state["err"] = state["err"], None
+                if not state["closed"]:
+                    finish_failed(err)
+                else:
+                    state["busy"] = False
+            else:
+                frac = state["frac"]
+                show_status("%s%s" % (state["msg"] or "Working", "... %d%%" % int(frac * 100) if frac is not None else "..."))
+                self.after(150, poll)
+
+        def apply(staged):
+            try:
+                updater.start_helper(staged)
+            except Exception as e:
+                finish_failed(str(e))
+                return
+            self._close()
+            os._exit(0)
+
         win.protocol("WM_DELETE_WINDOW", close)
         win.bind("<Escape>", lambda e: close())
 
@@ -372,13 +441,26 @@ class App(ctk.CTk):
         ctk.CTkLabel(win, text="Sulphur's Grammar Fixer v%s is available. You have v%s." % (info["tag"], VERSION),
                      font=self.f_body, text_color=C_TEXT, anchor="w", justify="left", wraplength=400).pack(
             fill="x", padx=22, pady=(6, 0))
-        ctk.CTkButton(win, text="Download the update", height=44, corner_radius=6,
-                      font=ctk.CTkFont(family=self.f_bold.cget("family"), size=16, weight="bold"),
-                      fg_color=C_BLURPLE, hover_color=C_BLURPLE_HOVER, command=download).pack(
-            fill="x", padx=22, pady=(18, 0))
-        ctk.CTkLabel(win, text="Close this app, extract the new zip and open it. Your settings are kept.",
-                     font=self.f_small, text_color=C_MUTED, anchor="w", justify="left", wraplength=400).pack(
-            fill="x", padx=22, pady=(8, 0))
+        big = ctk.CTkFont(family=self.f_bold.cget("family"), size=16, weight="bold")
+        now_btn = status = None
+        if can_self:
+            now_btn = ctk.CTkButton(win, text="Update now", height=44, corner_radius=6, font=big,
+                                    fg_color=C_BLURPLE, hover_color=C_BLURPLE_HOVER, command=update_now)
+            now_btn.pack(fill="x", padx=22, pady=(18, 0))
+            status = ctk.CTkLabel(win, text="Downloads the update, closes the app and opens the new version. "
+                                  "Your settings are kept.", font=self.f_small, text_color=C_MUTED, anchor="w",
+                                  justify="left", wraplength=400)
+            status.pack(fill="x", padx=22, pady=(8, 0))
+            ctk.CTkButton(win, text="Download in the browser instead", height=30, corner_radius=4,
+                          font=self.f_small, fg_color="#4e5058", hover_color="#6d6f78", command=download).pack(
+                anchor="w", padx=22, pady=(10, 0))
+        else:
+            ctk.CTkButton(win, text="Download the update", height=44, corner_radius=6, font=big,
+                          fg_color=C_BLURPLE, hover_color=C_BLURPLE_HOVER, command=download).pack(
+                fill="x", padx=22, pady=(18, 0))
+            ctk.CTkLabel(win, text="Close this app, extract the new zip and open it. Your settings are kept.",
+                         font=self.f_small, text_color=C_MUTED, anchor="w", justify="left", wraplength=400).pack(
+                fill="x", padx=22, pady=(8, 0))
         ctk.CTkButton(win, text="What's new", height=30, corner_radius=4, font=self.f_small,
                       fg_color="#4e5058", hover_color="#6d6f78", command=notes).pack(anchor="w", padx=22, pady=(10, 0))
         ctk.CTkCheckBox(win, text="Don't remind me about this version", variable=skip, font=self.f_body,
@@ -388,7 +470,7 @@ class App(ctk.CTk):
         foot.pack(fill="x", padx=22, pady=(16, 20))
         ctk.CTkButton(foot, text="Later", width=100, height=34, corner_radius=4, font=self.f_bold,
                       fg_color=C_BLURPLE, hover_color=C_BLURPLE_HOVER, command=later).pack(side="right")
-        win.later_cmd, win.download_cmd = later, download
+        win.later_cmd, win.download_cmd, win.update_now_cmd = later, download, update_now
 
         win.update_idletasks()
         try:

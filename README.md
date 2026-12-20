@@ -28,6 +28,8 @@ Needs nothing installed first. The installer sets up Git, Node.js, pnpm, Discord
 
 Then in Discord: **Settings > Vencord > Plugins > Sulphur's Grammar Fixer**.
 
+**Updating the Roblox app:** when a new version is out, the app shows a pop-up with an **Update now** button. It downloads the new version, closes the app, swaps the files and opens it again, and your settings are kept. (The very first update to a version that has this button still needs one manual download.) If the app can't write to its own folder, the pop-up falls back to opening the download in your browser.
+
 **Updating the plugin:** when a new version is out, the plugin shows a yellow warning mark and an **Update now** button that downloads it and rebuilds Vencord for you. If you'd rather do it by hand (this also installs the helper behind that button), use the scripts below, then quit and reopen Discord:
 
 - **Windows:** double-click `Update-Discord-Plugin.bat`, or in PowerShell:
