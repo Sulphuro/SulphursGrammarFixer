@@ -66,6 +66,7 @@ const DEFAULT_ABBREVIATIONS = [
 ].join(",");
 
 const DEFAULT_ALWAYS_CAPS = "vc,dm,pm,pc,tv,ai,gpu,cpu,ram,fps,usb,usa,uk,eu,faq,pdf,url,html,css,ui,ux,api,vpn,ssd,hdd,ceo,asap,eta,diy,gg,gfx,hcpd,npc,pvp,pve,rpg,fov";
+const BUILTIN_PREFIXES = [":"]; // also applies to people who saved their own list: ":)" and ":joy:" are left alone
 const BUILTIN_CAPS = ["gfx", "hcpd"]; // new ones reach people who saved their own list too
 const DEFAULT_CUSTOM_WORDS = "dms=DMs,discord=Discord,youtube=YouTube,iphone=iPhone,github=GitHub,javascript=JavaScript,tiktok=TikTok,ios=iOS,android=Android";
 
@@ -217,7 +218,7 @@ const settings = definePluginSettings({
     ignorePrefixes: {
         type: OptionType.STRING,
         description: "Messages starting with one of these (comma separated) are left alone, e.g. bot commands",
-        default: "!,?,$,%,;,/,."
+        default: "!,?,$,%,;,:,/,."
     },
     debug: {
         type: OptionType.BOOLEAN,
@@ -820,6 +821,7 @@ function polish(input: string): string {
     if (!s.grammarEnabled && !s.abbreviationsEnabled) return input;
 
     const prefixes = s.ignorePrefixes.split(",").map(p => p.trim()).filter(Boolean);
+    for (const p of BUILTIN_PREFIXES) if (!prefixes.includes(p)) prefixes.push(p);
     const trimmed = input.trimStart();
     if (prefixes.some(p => trimmed.startsWith(p))) return input;
 

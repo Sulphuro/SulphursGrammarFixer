@@ -49,6 +49,7 @@ DEFAULT_ALWAYS_CAPS = (
     "html, css, ui, ux, api, vpn, ssd, hdd, ceo, asap, eta, diy, gg, gfx, hcpd, npc, pvp, pve, rpg, fov"
 )
 
+BUILTIN_PREFIXES = [":"]   # ":)" and ":joy:" are left alone
 BUILTIN_CAPS = ["gfx", "hcpd"]
 
 DEFAULT_CUSTOM_WORDS = "\n".join([
@@ -76,7 +77,7 @@ DEFAULTS = {
     "abbreviation_list": DEFAULT_ABBREVIATIONS_TEXT,
     "always_caps": DEFAULT_ALWAYS_CAPS,
     "custom_words": DEFAULT_CUSTOM_WORDS,
-    "ignore_prefixes": "/, !, ?, $, %, ;, .",
+    "ignore_prefixes": "/, !, ?, $, %, ;, :, .",
 }
 
 # ---------------------------------------------------------------- word lists
@@ -685,6 +686,7 @@ def polish(text, cfg=None):
 
     stripped = text.lstrip()
     prefixes = [p.strip() for p in re.split(r"[,\n]", c["ignore_prefixes"]) if p.strip()]
+    prefixes += [p for p in BUILTIN_PREFIXES if p not in prefixes]   # also for people who saved their own list
     if any(stripped.startswith(p) for p in prefixes):
         return text
 
