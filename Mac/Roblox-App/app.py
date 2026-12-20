@@ -26,6 +26,7 @@ import customtkinter as ctk
 from PIL import Image
 
 import config
+import taskbar
 import updater
 import logo as logolib
 from config import APP_TITLE, load_config, resource_path, save_config
@@ -193,6 +194,7 @@ class App(ctk.CTk):
         self.after(150, self._tick)
         self.after(900, self.show_discord_prompt_auto)
         self.after(3000, self.start_update_check)
+        self.after(2500, self.sync_taskbar_icon)  # pinned shortcuts keep the chosen logo
 
     # ---- window size
 
@@ -264,6 +266,12 @@ class App(ctk.CTk):
         self.avatar.configure(image=self._logo_image(38, circle=True))
         self.logo_preview.configure(image=self._logo_image(64))
         self.apply_window_icon()
+        self.sync_taskbar_icon()
+
+    def sync_taskbar_icon(self):
+        """Pinned taskbar buttons use the icon stored in the shortcut, so update the shortcuts too (Windows)."""
+        ico = config.user_logo_ico()
+        taskbar.refresh_async(ico if os.path.exists(ico) else None)
 
     def choose_logo(self):
         path = filedialog.askopenfilename(parent=self, title="Choose a logo", filetypes=logolib.PICTURE_TYPES)
