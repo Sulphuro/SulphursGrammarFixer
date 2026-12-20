@@ -745,11 +745,11 @@ class App(ctk.CTk):
             ("fix_spacing", "Spacing", "Removes double spaces and fixes \"hello,world\"."),
             ("proper_nouns", "Days, months, languages", "monday becomes Monday, english becomes English."),
             ("slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become "
-                               "something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until, wsp becomes What's poppin', ez becomes easy, asw becomes as well, apps becomes applications, pd becomes Police Department, p-ops becomes Police Operations Staff, cause becomes because, boutta becomes about to, ykw becomes you know what, lyk becomes let you know, tbf becomes to be fair, RIP (capitals) becomes R.I.P., cgs becomes congrats, vet con / vetcon becomes VET/CON."),
+                               "something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until, wsp becomes What's poppin', ez becomes easy, asw becomes as well, apps becomes applications, pd becomes Police Department, p-ops becomes Police Operations Staff, cause becomes because, boutta becomes about to, ykw becomes you know what, lyk becomes let you know, tbf becomes to be fair, RIP (capitals) becomes R.I.P., cgs becomes congrats, vet con / vetcon becomes VET/CON, lowk becomes low-key, yea becomes yeah, etc becomes etcetera."),
             ("ranks", "Police ranks", "For police roleplay. Works in any case (sgt, SGT). Short ones that are also normal words (con, com, ac, dc, po, rec, col, maj, ins) need capitals, to be on a line by themselves, or something like \"a con\" / \"was a con\" before them: REC Recruit, PO Police "
                                       "Officer, CON Constable, CPL Corporal, SGT Sergeant, LT Lieutenant, CPT Captain, MAJ Major, "
                                       "COL Colonel, CDR Commander, D/COM Deputy Commissioner, COM Commissioner, SUPT "
-                                      "Superintendent, C/SUPT or CSUPT Chief Superintendent, D/INS Deputy Inspector, INS Inspector, "
+                                      "Superintendent, CR Chief Rank, CRS Chief Ranks, C/SUPT or CSUPT Chief Superintendent, D/INS Deputy Inspector, INS Inspector, "
                                       "C/INS or CINS Chief Inspector, DC Deputy Chief, AC Assistant Chief, CoP Chief of Police (CoP only "
                                       "with exactly that capitalization)."),
             ("commas", "Smart grammar (beta)", "Rewrites run-on sentences: adds commas (\"Updated it now I got it\" "

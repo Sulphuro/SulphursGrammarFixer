@@ -46,10 +46,10 @@ DEFAULT_ABBREVIATIONS_TEXT = "\n".join([
 
 DEFAULT_ALWAYS_CAPS = (
     "vc, dm, pm, pc, tv, ai, gpu, cpu, ram, fps, usb, usa, uk, eu, faq, pdf, url, "
-    "html, css, ui, ux, api, vpn, ssd, hdd, ceo, asap, eta, diy, gg, gfx, npc, pvp, pve, rpg, fov"
+    "html, css, ui, ux, api, vpn, ssd, hdd, ceo, asap, eta, diy, gg, gfx, hcpd, npc, pvp, pve, rpg, fov"
 )
 
-BUILTIN_CAPS = ["gfx"]
+BUILTIN_CAPS = ["gfx", "hcpd"]
 
 DEFAULT_CUSTOM_WORDS = "\n".join([
     "dms=DMs", "discord=Discord", "youtube=YouTube", "iphone=iPhone", "github=GitHub",
@@ -255,7 +255,7 @@ def expand_abbreviations(text, cfg):
 # BEGIN-BETA
 SLANG = {"js": "just", "ima": "I'm going to", "sum": "something", "em": "them", "smt": "something",
          "yh": "yeah", "ye": "yeah", "gng": "gang", "d2": "D2", "whatevs": "whatever", "lwk": "low-key", "till": "until", "til": "until", "wsp": "What's poppin'", "ez": "easy",
-         "asw": "as well", "cause": "because", "cgs": "congrats", "lyk": "let you know", "tbf": "to be fair", "rip": "R.I.P.", "boutta": "about to", "ykw": "you know what", "apps": "applications", "p-ops": "Police Operations Staff", "pd": "Police Department"}
+         "asw": "as well", "cause": "because", "cgs": "congrats", "lowk": "low-key", "yea": "yeah", "etc": "etcetera", "lyk": "let you know", "tbf": "to be fair", "rip": "R.I.P.", "boutta": "about to", "ykw": "you know what", "apps": "applications", "p-ops": "Police Operations Staff", "pd": "Police Department"}
 SLANG_RE = re.compile(r"(?<![\w'’./@#-])(" + "|".join(re.escape(k) for k in sorted(SLANG, key=len, reverse=True)) + r")(?![\w'’/-]|\.\w)", re.I)
 SLANG_EXACT = {"p-ops", "pd"}   # always written exactly as given, whatever case they were typed in
 SLANG_KEEP_CAPS = {"js", "sum", "em", "ye", "ez"}
@@ -304,7 +304,7 @@ def fix_ill(text):
 RANKS = {"REC": "Recruit", "PO": "Police Officer", "CON": "Constable", "CPL": "Corporal", "SGT": "Sergeant",
          "LT": "Lieutenant", "CPT": "Captain", "MAJ": "Major", "COL": "Colonel", "CDR": "Commander",
          "D/COM": "Deputy Commissioner", "COM": "Commissioner", "SUPT": "Superintendent",
-         "C/SUPT": "Chief Superintendent", "CSUPT": "Chief Superintendent", "D/INS": "Deputy Inspector",
+         "CR": "Chief Rank", "CRS": "Chief Ranks", "C/SUPT": "Chief Superintendent", "CSUPT": "Chief Superintendent", "D/INS": "Deputy Inspector",
          "INS": "Inspector", "C/INS": "Chief Inspector", "CINS": "Chief Inspector", "DC": "Deputy Chief",
          "AC": "Assistant Chief", "COP": "Chief of Police"}
 RANK_RE = re.compile(r"(?<![\w'’/.@-])(" + "|".join(re.escape(k) for k in sorted(RANKS, key=len, reverse=True)) + r")(?![\w'’/@-]|\.\w)", re.I)
@@ -365,6 +365,8 @@ def fix_slang(text):
             return w
         if k == "ye" and nxt in ("olde", "of"):
             return w
+        if k == "yea" and (nxt == "nay" or prev == "nay" or re.match(r"\s+or\s+nay\b", text[m.end():], re.I)):
+            return w   # "yea or nay"
         if k == "rip" and (w != "RIP" or nxt in RIP_NEXT):
             return w
         if k == "cause":

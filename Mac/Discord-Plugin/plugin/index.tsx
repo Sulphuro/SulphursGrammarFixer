@@ -65,8 +65,8 @@ const DEFAULT_ABBREVIATIONS = [
     "kinda=kind of", "sorta=sort of", "outta=out of", "lotta=lot of", "dunno=don't know"
 ].join(",");
 
-const DEFAULT_ALWAYS_CAPS = "vc,dm,pm,pc,tv,ai,gpu,cpu,ram,fps,usb,usa,uk,eu,faq,pdf,url,html,css,ui,ux,api,vpn,ssd,hdd,ceo,asap,eta,diy,gg,gfx,npc,pvp,pve,rpg,fov";
-const BUILTIN_CAPS = ["gfx"]; // new ones reach people who saved their own list too
+const DEFAULT_ALWAYS_CAPS = "vc,dm,pm,pc,tv,ai,gpu,cpu,ram,fps,usb,usa,uk,eu,faq,pdf,url,html,css,ui,ux,api,vpn,ssd,hdd,ceo,asap,eta,diy,gg,gfx,hcpd,npc,pvp,pve,rpg,fov";
+const BUILTIN_CAPS = ["gfx", "hcpd"]; // new ones reach people who saved their own list too
 const DEFAULT_CUSTOM_WORDS = "dms=DMs,discord=Discord,youtube=YouTube,iphone=iPhone,github=GitHub,javascript=JavaScript,tiktok=TikTok,ios=iOS,android=Android";
 
 const VERSION = "1.0.11"; // the release build rewrites this from the tag (tools/stamp_version.py)
@@ -392,7 +392,7 @@ function expandAbbreviations(text: string): string {
 const SLANG: Record<string, string> = {
     js: "just", ima: "I'm going to", sum: "something", em: "them", smt: "something",
     yh: "yeah", ye: "yeah", gng: "gang", d2: "D2", whatevs: "whatever", lwk: "low-key", till: "until", til: "until", wsp: "What's poppin'", ez: "easy",
-    asw: "as well", cause: "because", cgs: "congrats", lyk: "let you know", tbf: "to be fair", rip: "R.I.P.", boutta: "about to", ykw: "you know what", apps: "applications", "p-ops": "Police Operations Staff", pd: "Police Department"
+    asw: "as well", cause: "because", cgs: "congrats", lowk: "low-key", yea: "yeah", etc: "etcetera", lyk: "let you know", tbf: "to be fair", rip: "R.I.P.", boutta: "about to", ykw: "you know what", apps: "applications", "p-ops": "Police Operations Staff", pd: "Police Department"
 };
 const SLANG_RE = new RegExp(`(?<![\\w'’./@#-])(${Object.keys(SLANG).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&")).join("|")})(?![\\w'’/-]|\\.\\w)`, "gi");
 const SLANG_EXACT = new Set(["p-ops", "pd"]); // always written exactly as given, whatever case they were typed in
@@ -442,7 +442,7 @@ const RANKS: Record<string, string> = {
     REC: "Recruit", PO: "Police Officer", CON: "Constable", CPL: "Corporal", SGT: "Sergeant",
     LT: "Lieutenant", CPT: "Captain", MAJ: "Major", COL: "Colonel", CDR: "Commander",
     "D/COM": "Deputy Commissioner", COM: "Commissioner", SUPT: "Superintendent",
-    "C/SUPT": "Chief Superintendent", CSUPT: "Chief Superintendent", "D/INS": "Deputy Inspector",
+    CR: "Chief Rank", CRS: "Chief Ranks", "C/SUPT": "Chief Superintendent", CSUPT: "Chief Superintendent", "D/INS": "Deputy Inspector",
     INS: "Inspector", "C/INS": "Chief Inspector", CINS: "Chief Inspector", DC: "Deputy Chief",
     AC: "Assistant Chief", COP: "Chief of Police"
 };
@@ -496,6 +496,7 @@ function fixSlang(text: string): string {
         if ((k === "till" || k === "til") && TILL_PREV.has(prev)) return w;
         if (k === "js" && JS_NEXT.has(next)) return w;
         if (k === "ye" && (next === "olde" || next === "of")) return w;
+        if (k === "yea" && (next === "nay" || prev === "nay" || /^\s+or\s+nay\b/i.test(str.slice(end)))) return w; // "yea or nay"
         if (k === "rip" && (w !== "RIP" || RIP_NEXT.has(next))) return w;
         if (k === "cause") {
             if (CAUSE_PREV.has(prev) || CAUSE_NEXT.has(next)) return w;
@@ -1424,8 +1425,8 @@ const GRAMMAR_ROWS: [string, string, string][] = [
     ["fixRepeats", "Repeated words", "\"the the\" becomes \"the\"."],
     ["fixSpacing", "Spacing", "Removes double spaces and fixes \"hello,world\"."],
     ["properNouns", "Days, months, languages", "monday becomes Monday, english becomes English."],
-    ["slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until, wsp becomes What's poppin', ez becomes easy, asw becomes as well, apps becomes applications, pd becomes Police Department, p-ops becomes Police Operations Staff, cause becomes because, boutta becomes about to, ykw becomes you know what, lyk becomes let you know, tbf becomes to be fair, RIP (capitals) becomes R.I.P., cgs becomes congrats, vet con / vetcon becomes VET/CON."],
-    ["ranks", "Police ranks", "For police roleplay. Works in any case (sgt, SGT). Short ones that are also normal words (con, com, ac, dc, po, rec, col, maj, ins) need capitals, to be on a line by themselves, or something like \"a con\" / \"was a con\" before them: REC Recruit, PO Police Officer, CON Constable, CPL Corporal, SGT Sergeant, LT Lieutenant, CPT Captain, MAJ Major, COL Colonel, CDR Commander, D/COM Deputy Commissioner, COM Commissioner, SUPT Superintendent, C/SUPT or CSUPT Chief Superintendent, D/INS Deputy Inspector, INS Inspector, C/INS or CINS Chief Inspector, DC Deputy Chief, AC Assistant Chief, CoP Chief of Police (CoP only with exactly that capitalization)."],
+    ["slang", "Slang", "js becomes just, ima becomes I'm going to, yh / ye become yeah, smt / sum become something, em becomes them, gng becomes gang, whatevs becomes whatever, lwk becomes low-key, d2 becomes D2, till becomes until, wsp becomes What's poppin', ez becomes easy, asw becomes as well, apps becomes applications, pd becomes Police Department, p-ops becomes Police Operations Staff, cause becomes because, boutta becomes about to, ykw becomes you know what, lyk becomes let you know, tbf becomes to be fair, RIP (capitals) becomes R.I.P., cgs becomes congrats, vet con / vetcon becomes VET/CON, lowk becomes low-key, yea becomes yeah, etc becomes etcetera."],
+    ["ranks", "Police ranks", "For police roleplay. Works in any case (sgt, SGT). Short ones that are also normal words (con, com, ac, dc, po, rec, col, maj, ins) need capitals, to be on a line by themselves, or something like \"a con\" / \"was a con\" before them: REC Recruit, PO Police Officer, CON Constable, CPL Corporal, SGT Sergeant, LT Lieutenant, CPT Captain, MAJ Major, COL Colonel, CDR Commander, D/COM Deputy Commissioner, COM Commissioner, SUPT Superintendent, CR Chief Rank, CRS Chief Ranks, C/SUPT or CSUPT Chief Superintendent, D/INS Deputy Inspector, INS Inspector, C/INS or CINS Chief Inspector, DC Deputy Chief, AC Assistant Chief, CoP Chief of Police (CoP only with exactly that capitalization)."],
     ["commas", "Smart grammar (beta)", "Rewrites run-on sentences: adds commas (\"Updated it now I got it\" becomes \"Updated it now, I've got it\") and fixes mistakes like should of, your welcome and better then. Can be wrong sometimes, so it starts off."]
 ];
 
