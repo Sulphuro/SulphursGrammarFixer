@@ -70,7 +70,7 @@ const BUILTIN_PREFIXES = [":"]; // also applies to people who saved their own li
 const BUILTIN_CAPS = ["gfx", "hcpd"]; // new ones reach people who saved their own list too
 const DEFAULT_CUSTOM_WORDS = "dms=DMs,discord=Discord,youtube=YouTube,iphone=iPhone,github=GitHub,javascript=JavaScript,tiktok=TikTok,ios=iOS,android=Android";
 
-const VERSION = "1.0.11"; // the release build rewrites this from the tag (tools/stamp_version.py)
+const VERSION = "1.0.12"; // the release build rewrites this from the tag (tools/stamp_version.py)
 const REPO = "Sulphuro/SulphursGrammarFixer";
 const RELEASES_URL = `https://github.com/${REPO}/releases/latest`;
 const DISCORD_INVITE = "https://discord.gg/2WvEp8CCYE";
